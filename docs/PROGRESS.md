@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-30
 
 ## Current position
 
 - **Current phase:** Phase 2 — Fail-Fast Config, Boundary Validation, DTOs vs Entities, Custom Pipes.
-- **Current working unit:** Phase 2 Lab 4 — Query Validation.
-- **Current status:** Lab 4 Parts 1–4 implemented and verified; Phase 2 remains in progress.
-- **Current focus:** Review Lab 4 acceptance evidence; phase-wide evidence, sign-off, and viva remain separate.
-- **Next action:** Review the Phase 2 Lab 4 HTTP examples and manual verification results with the learner.
+- **Current working unit:** Phase 2 Lab 5 — Custom Pipes.
+- **Current status:** Lab 4 Parts 1–4 implemented and verified; Lab 5 Parts 1–2 implemented and tested. Phase 2 remains in progress.
+- **Current focus:** Integrate the custom pipes with project/task query endpoints (Lab 5 Part 3).
+- **Next action:** Review the Part 2 pipe and tests before proceeding to Part 3.
 
 ## Status definitions
 
@@ -35,6 +35,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 2: DTOs and boundary validation                       | Completed (learner-reported)     | On 2026-11-26, the learner reported finishing Lab 2. The scope is recorded below. Exact test/check commands and criterion-by-criterion demonstration evidence were not supplied in this progress update; this does not imply Phase 2 sign-off. |
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested           | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                     |
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested           | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                   |
+| Phase 2 — Lab 5: custom pipes                                       | In progress                      | Parts 1–2 implemented and tested. Endpoint integration and final verification remain.                                                                                                                                                          |
 | Phase 3 — PostgreSQL persistence and data modeling                  | Not started                      | ORM choice must be discussed at kickoff. The PDF specifies Prisma by default; TypeORM requires mentor approval at kickoff and equivalent migrations/schema.                                                                                    |
 | Phase 4 — Authentication and authorization                          | Not started                      | Depends on Phase 3 sign-off.                                                                                                                                                                                                                   |
 | Phase 5 — Observability and error handling                          | Not started                      | Depends on Phase 4 sign-off.                                                                                                                                                                                                                   |
@@ -146,6 +147,8 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - **2026-11-27:** Implemented and manually exercised Lab 4 Parts 1–2: project/task query DTO validation, CSV task filters, assignee/unassigned filters, and query conflicts. Lab 4 Parts 3–4 remain.
 - **2026-11-27:** Implemented and verified Lab 4 Part 3: allow-listed project/task sort parsing, multiple sort fields, descending order, rejection of duplicate/empty/unsupported/over-three terms, and in-memory repository ordering. Part 4 remains.
 - **2026-11-30:** Implemented and manually verified Lab 4 Part 4: added `docs/http/phase2.http` and exercised project/task pagination, filtering, sorting, and invalid/conflicting query cases. Unit/E2E regressions, type-check, lint, build, and diff checks passed.
+- **2026-11-30:** Implemented and tested Lab 5 Part 1: unsupported sort errors now include the endpoint's allowed fields. The pipe remains independent of feature modules; Parts 3–4 remain.
+- **2026-11-30:** Implemented and tested Lab 5 Part 2: added a reusable CSV enum pipe that validates values, rejects repeated parameters/non-strings, and deduplicates with a `Set`.
 
 ## Checkpoint — Phase 2 Lab 4 Part 3
 
@@ -179,6 +182,35 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - `npm run test:e2e`: passed (12 tests across 4 files), retaining the existing Phase 1 E2E scenarios.
 - `npm run type-check`, `npm run lint`, `npm run build`, and `git diff --check`: passed.
 - Lab 4 Parts 1–4 are implemented and verified. Phase 2-wide acceptance evidence, CI sign-off, viva, and learner sign-off remain outstanding.
+
+## Checkpoint — Phase 2 Lab 5 Part 1
+
+### Implemented
+
+- Updated `ParseSortPipe` so an unsupported field's `BadRequestException` lists the configured allowed fields.
+- Added tests confirming the error uses each endpoint's configured list, while existing tests continue covering defaults, ascending/descending terms, multiple fields, duplicates, empty segments, and the three-field limit.
+- The pipe remains generic: it only uses the allow-list provided through its constructor and has no project/task/controller/service-specific behavior.
+
+### Verification
+
+- `npm test -- src/common/pipes/parse-sort.pipe.spec.ts`: passed (8 tests).
+- `npm run type-check`, `npm run lint`, and focused Prettier check: passed.
+- Lab 5 Part 1 is implemented and tested. Parts 2–4 remained at that checkpoint; Phase 2 is not signed off.
+
+## Checkpoint — Phase 2 Lab 5 Part 2
+
+### Implemented
+
+- Added `ParseCsvEnumPipe` in `src/common/pipes/parse-csv-enum.pipe.ts`. It receives an enum-like string-value object through its constructor, leaves an omitted optional value as `undefined`, rejects non-string inputs, validates every comma-separated value, and returns unique values in first-seen order.
+- Added focused tests for omitted/single/multiple values, duplicate removal, invalid and lowercase values, empty segments, and repeated query parameters represented as an array.
+- Kept this checkpoint limited to the reusable pipe and its tests. DTO/controller integration is Lab 5 Part 3.
+
+### Verification
+
+- `npm test -- src/common/pipes/parse-csv-enum.pipe.spec.ts src/common/pipes/parse-sort.pipe.spec.ts`: passed (16 tests across 2 files).
+- `npm run type-check` and `npm run lint`: passed.
+- Focused Prettier check and `git diff --check`: passed. The initial Prettier check identified formatting in the new pipe/spec; they were formatted and the check passed on rerun.
+- Lab 5 Parts 1–2 are implemented; Part 3 integration and Part 4 final verification remain. Phase 2 is not signed off.
 
 ## Update protocol
 

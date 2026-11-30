@@ -35,7 +35,7 @@ export class ParseSortPipe<Field extends string> implements PipeTransform<
 
       if (!field) {
         throw new BadRequestException(
-          `Unsupported sort field: ${fieldName || '(empty)'}`,
+          `Unsupported sort field "${fieldName || '(empty)'}". Allowed fields: ${this.allowedFields.join(', ')}.`,
         );
       }
 

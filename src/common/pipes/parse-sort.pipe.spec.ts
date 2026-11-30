@@ -26,6 +26,15 @@ describe('ParseSortPipe', () => {
     ]);
   });
 
+  it('includes the configured allow-list in unsupported-field errors', () => {
+    expect(() => projectPipe.transform('password')).toThrow(
+      'Allowed fields: name, key, createdAt',
+    );
+    expect(() => taskPipe.transform('password')).toThrow(
+      'Allowed fields: number, priority, dueDate, createdAt',
+    );
+  });
+
   it.each([
     'password',
     'name,name',
