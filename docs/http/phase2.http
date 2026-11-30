@@ -58,8 +58,12 @@ X-Org-Id: {{org}}
 ### Project list queries
 ### ---------------------------------------------------------------------------
 
-### Filter, paginate, and sort projects by name then key
-GET {{base}}/projects?status=ACTIVE&page=1&limit=10&sort=name,key
+### Filter by one or more statuses, paginate, and sort projects by name then key
+GET {{base}}/projects?status=ACTIVE,ARCHIVED&page=1&limit=10&sort=name,key
+X-Org-Id: {{org}}
+
+### Repeated status parameters are rejected (400); use a comma-separated value instead
+GET {{base}}/projects?status=ACTIVE&status=ARCHIVED
 X-Org-Id: {{org}}
 
 ### Sort projects by newest creation time (the default)
@@ -141,6 +145,10 @@ X-Org-Id: {{org}}
 
 ### Invalid status or priority (400)
 GET {{base}}/projects/{{projectId}}/tasks?status=TODO,INVALID&priority=HIGH
+X-Org-Id: {{org}}
+
+### Repeated status parameters are rejected (400); use comma-separated values instead
+GET {{base}}/projects/{{projectId}}/tasks?status=TODO&status=DONE
 X-Org-Id: {{org}}
 
 ### Invalid page (400)

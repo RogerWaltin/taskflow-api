@@ -1,11 +1,14 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
-import { PROJECT_DEFAULT_SORT_QUERY } from '../projects.types.js';
+import { Allow, IsInt, IsOptional, Min } from 'class-validator';
 
 export class ProjectFiltersDto {
-  @IsOptional()
-  @IsIn(['ACTIVE', 'ARCHIVED'])
-  status?: 'ACTIVE' | 'ARCHIVED';
+  // These raw query values are parsed by parameter-specific custom pipes.
+  // @Allow keeps them on the DTO under the global whitelist validation.
+  @Allow()
+  status?: unknown;
+
+  @Allow()
+  sort?: unknown;
 
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? Number(value) : value))
@@ -18,7 +21,4 @@ export class ProjectFiltersDto {
   @IsInt()
   @Min(1)
   limit?: number;
-
-  @IsString()
-  sort = PROJECT_DEFAULT_SORT_QUERY;
 }

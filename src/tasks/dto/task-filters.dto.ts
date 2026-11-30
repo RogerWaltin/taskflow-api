@@ -1,12 +1,9 @@
 import { Transform } from 'class-transformer';
 import {
-  ArrayNotEmpty,
-  IsArray,
+  Allow,
   IsBoolean,
-  IsIn,
   IsInt,
   IsOptional,
-  IsString,
   IsUUID,
   Min,
   Validate,
@@ -14,19 +11,7 @@ import {
   type ValidationArguments,
   type ValidatorConstraintInterface,
 } from 'class-validator';
-import {
-  TASK_DEFAULT_SORT_QUERY,
-  type TaskPriority,
-  type TaskStatus,
-} from '../tasks.types.js';
 
-const TASK_STATUSES: TaskStatus[] = [
-  'TODO',
-  'IN_PROGRESS',
-  'IN_REVIEW',
-  'DONE',
-];
-const TASK_PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 @ValidatorConstraint({ name: 'unassignedConflictsWithAssignee', async: false })
 class UnassignedAssigneeConflictConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
@@ -40,23 +25,16 @@ class UnassignedAssigneeConflictConstraint implements ValidatorConstraintInterfa
 }
 
 export class TaskFiltersDto {
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.split(',') : value,
-  )
-  @IsArray()
-  @ArrayNotEmpty()
-  @IsIn(TASK_STATUSES, { each: true })
-  status?: TaskStatus[];
+  // The CSV pipes validate these raw values. @Allow retains them through
+  // the global ValidationPipe whitelist without parsing them in this DTO.
+  @Allow()
+  status?: unknown;
 
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.split(',') : value,
-  )
-  @IsArray()
-  @ArrayNotEmpty()
-  @IsIn(TASK_PRIORITIES, { each: true })
-  priority?: TaskPriority[];
+  @Allow()
+  priority?: unknown;
+
+  @Allow()
+  sort?: unknown;
 
   @IsOptional()
   @IsUUID()
@@ -81,7 +59,4 @@ export class TaskFiltersDto {
   @IsInt()
   @Min(1)
   limit?: number;
-
-  @IsString()
-  sort = TASK_DEFAULT_SORT_QUERY;
 }

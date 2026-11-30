@@ -2,6 +2,10 @@ import type { PaginationOptions } from '../common/pagination.js';
 import type { SortTerm } from '../common/sorting.js';
 
 export const PROJECT_SORT_FIELDS = ['name', 'key', 'createdAt'] as const;
+export const PROJECT_STATUSES = {
+  ACTIVE: 'ACTIVE',
+  ARCHIVED: 'ARCHIVED',
+} as const;
 export const PROJECT_DEFAULT_SORT_QUERY = '-createdAt';
 export const PROJECT_DEFAULT_SORT: readonly ProjectSort[] = [
   { field: 'createdAt', direction: 'desc' },
@@ -10,7 +14,8 @@ export const PROJECT_DEFAULT_SORT: readonly ProjectSort[] = [
 export type ProjectSortField = (typeof PROJECT_SORT_FIELDS)[number];
 export type ProjectSort = SortTerm<ProjectSortField>;
 
-export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
+export type ProjectStatus =
+  (typeof PROJECT_STATUSES)[keyof typeof PROJECT_STATUSES];
 
 export interface Project {
   readonly id: string;
@@ -40,7 +45,7 @@ export type ProjectPatch = Partial<
 export type ProjectUpdate = ProjectPatch;
 
 export type ProjectListQuery = PaginationOptions & {
-  status?: ProjectStatus;
+  status?: readonly ProjectStatus[];
   sort?: readonly ProjectSort[];
 };
 

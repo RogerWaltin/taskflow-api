@@ -66,9 +66,17 @@ describe('TasksController', () => {
       priority: 'HIGH',
       foo: 'bar',
     } as unknown as TaskFiltersDto;
-    await controller.getProjectTasks(orgId, projectId, query);
+    await controller.getProjectTasks(
+      orgId,
+      projectId,
+      query,
+      ['TODO'],
+      ['HIGH'],
+    );
     expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, {
       ...query,
+      status: ['TODO'],
+      priority: ['HIGH'],
       sort: [{ field: 'number', direction: 'desc' }],
     });
   });
@@ -80,9 +88,17 @@ describe('TasksController', () => {
       priority: 'HIGH',
       assigneeId: 'user-1',
     } as unknown as TaskFiltersDto;
-    await controller.getProjectTasks(orgId, projectId, filters);
+    await controller.getProjectTasks(
+      orgId,
+      projectId,
+      filters,
+      ['TODO'],
+      ['HIGH'],
+    );
     expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, {
       ...filters,
+      status: ['TODO'],
+      priority: ['HIGH'],
       sort: [{ field: 'number', direction: 'desc' }],
     });
   });

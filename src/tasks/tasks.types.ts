@@ -15,9 +15,24 @@ export const TASK_DEFAULT_SORT: readonly TaskSort[] = [
 export type TaskSortField = (typeof TASK_SORT_FIELDS)[number];
 export type TaskSort = SortTerm<TaskSortField>;
 
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
+export const TASK_STATUSES = {
+  TODO: 'TODO',
+  IN_PROGRESS: 'IN_PROGRESS',
+  IN_REVIEW: 'IN_REVIEW',
+  DONE: 'DONE',
+} as const;
 
-export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export const TASK_PRIORITIES = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type TaskStatus = (typeof TASK_STATUSES)[keyof typeof TASK_STATUSES];
+
+export type TaskPriority =
+  (typeof TASK_PRIORITIES)[keyof typeof TASK_PRIORITIES];
 
 export interface Task {
   id: string;

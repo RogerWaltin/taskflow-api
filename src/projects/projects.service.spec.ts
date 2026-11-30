@@ -70,7 +70,7 @@ describe('ProjectsService', () => {
   it('lists projects for an organization with the supplied status filter', async () => {
     projectsRepository.list.mockResolvedValue({ items: [project], total: 1 });
     await expect(
-      service.fetchProjects(orgId, { status: 'ACTIVE' }),
+      service.fetchProjects(orgId, { status: ['ACTIVE'] }),
     ).resolves.toEqual({
       data: [
         {
@@ -86,7 +86,7 @@ describe('ProjectsService', () => {
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
     expect(projectsRepository.list).toHaveBeenCalledWith(orgId, {
-      status: 'ACTIVE',
+      status: ['ACTIVE'],
       page: 1,
       limit: 20,
       sort: [{ field: 'createdAt', direction: 'desc' }],
@@ -110,12 +110,14 @@ describe('ProjectsService', () => {
     'accepts the valid status filter %s',
     async (status) => {
       projectsRepository.list.mockResolvedValue({ items: [], total: 0 });
-      await expect(service.fetchProjects(orgId, { status })).resolves.toEqual({
+      await expect(
+        service.fetchProjects(orgId, { status: [status] }),
+      ).resolves.toEqual({
         data: [],
         meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
       });
       expect(projectsRepository.list).toHaveBeenCalledWith(orgId, {
-        status,
+        status: [status],
         page: 1,
         limit: 20,
         sort: [{ field: 'createdAt', direction: 'desc' }],

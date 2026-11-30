@@ -34,14 +34,12 @@ describe('ProjectsController', () => {
       meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
     };
     service.fetchProjects.mockResolvedValue(response);
-    const filters = Object.assign(new ProjectFiltersDto(), {
-      status: 'ACTIVE' as const,
-    });
-    await expect(controller.fetchProjects(orgId, filters)).resolves.toEqual(
-      response,
-    );
+    const filters = new ProjectFiltersDto();
+    await expect(
+      controller.fetchProjects(orgId, filters, ['ACTIVE']),
+    ).resolves.toEqual(response);
     expect(service.fetchProjects).toHaveBeenCalledWith(orgId, {
-      status: 'ACTIVE',
+      status: ['ACTIVE'],
       page: undefined,
       limit: undefined,
       sort: [{ field: 'createdAt', direction: 'desc' }],

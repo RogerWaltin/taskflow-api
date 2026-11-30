@@ -286,13 +286,29 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .expect(200);
     expect(archivedList.body.data.map((item: { id: string }) => item.id)).toEqual([archived.id]);
 
+    const multipleStatuses = await api()
+      .get('/api/v1/projects?status=ACTIVE,ARCHIVED')
+      .set('X-Org-Id', orgA)
+      .expect(200);
+    expect(multipleStatuses.body.data).toHaveLength(2);
+
+    await api()
+      .get('/api/v1/projects?status=ACTIVE&status=ARCHIVED')
+      .set('X-Org-Id', orgA)
+      .expect(400);
+
+    await api()
+      .get('/api/v1/projects?sort=password')
+      .set('X-Org-Id', orgA)
+      .expect(400);
+
     for (const value of ['INVALID', 'active', '']) {
       const response = await api()
         .get(`/api/v1/projects?status=${value}`)
         .set('X-Org-Id', orgA)
         .expect(400);
       expect(JSON.stringify(response.body.message)).toContain(
-        'status must be one of the following values',
+        'Allowed values: ACTIVE, ARCHIVED',
       );
     }
   });
@@ -344,6 +360,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
       '?priority=CRITICAL',
       '?status=',
       '?priority=',
+      '?sort=secret',
     ]) {
       const response = await api()
         .get(`/api/v1/projects/${project.id}/tasks${query}`)
@@ -351,6 +368,46 @@ describe('Phase 1 bug remediation (e2e)', () => {
         .expect(400);
       expect(response.body.statusCode).toBe(400);
     }
+  });
+
+  it('parses task status and priority CSV filters and rejects repeated parameters', async () => {
+    const project = await createProject(orgA, 'CSVQ1');
+    const first = await createTask(orgA, project.id, {
+      title: 'High priority todo',
+      priority: 'HIGH',
+    }).expect(201);
+    const second = await createTask(orgA, project.id, {
+      title: 'Urgent task in progress',
+      priority: 'URGENT',
+    }).expect(201);
+    await api()
+      .patch(`/api/v1/tasks/${second.body.id}`)
+      .set('X-Org-Id', orgA)
+      .send({ status: 'IN_PROGRESS' })
+      .expect(200);
+
+    const filtered = await api()
+      .get(
+        `/api/v1/projects/${project.id}/tasks?status=TODO,IN_PROGRESS&priority=HIGH,URGENT`,
+      )
+      .set('X-Org-Id', orgA)
+      .expect(200);
+    expect(filtered.body.data.map((task: { id: string }) => task.id)).toEqual([
+      second.body.id,
+      first.body.id,
+    ]);
+
+    await api()
+      .get(
+        `/api/v1/projects/${project.id}/tasks?status=TODO&status=IN_PROGRESS`,
+      )
+      .set('X-Org-Id', orgA)
+      .expect(400);
+
+    await api()
+      .get(`/api/v1/projects/${project.id}/tasks?priority=HIGH&priority=URGENT`)
+      .set('X-Org-Id', orgA)
+      .expect(400);
   });
 
   // ---------------------------------------------------------------- EP-02

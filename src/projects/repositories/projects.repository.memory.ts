@@ -73,7 +73,7 @@ export class InMemoryProjectsRepository extends ProjectsRepository {
       .filter(
         (project) =>
           project.organizationId === orgId &&
-          (query.status === undefined || project.status === query.status),
+          (query.status === undefined || query.status.includes(project.status)),
       )
       .sort((a, b) =>
         compareProjects(a, b, query.sort ?? PROJECT_DEFAULT_SORT),

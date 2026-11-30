@@ -85,7 +85,7 @@ describe('InMemoryProjectsRepository', () => {
     });
 
     const archived = await repository.list(orgA, {
-      status: 'ARCHIVED',
+      status: ['ARCHIVED'],
       page: 1,
       limit: 20,
     });
