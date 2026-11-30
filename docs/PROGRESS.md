@@ -10,9 +10,9 @@ Last reviewed: 2026-11-27
 
 - **Current phase:** Phase 2 — Fail-Fast Config, Boundary Validation, DTOs vs Entities, Custom Pipes.
 - **Current working unit:** Phase 2 Lab 4 — Query Validation.
-- **Current status:** Lab 4 Parts 1–3 implemented and tested; Part 4 remains. Phase 2 remains in progress.
-- **Current focus:** Update HTTP examples and complete Lab 4 verification (Part 4).
-- **Next action:** Review the Parts 1–3 query validation, filtering, and sorting behavior before proceeding to Part 4.
+- **Current status:** Lab 4 Parts 1–4 implemented and verified; Phase 2 remains in progress.
+- **Current focus:** Review Lab 4 acceptance evidence; phase-wide evidence, sign-off, and viva remain separate.
+- **Next action:** Review the Phase 2 Lab 4 HTTP examples and manual verification results with the learner.
 
 ## Status definitions
 
@@ -34,7 +34,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 1: fail-fast configuration                            | Completed (learner-reported)     | The learner reported completing Phase 2 Lab 1. Re-open its acceptance criteria only if a regression or explicit review requires it.                                                                                                            |
 | Phase 2 — Lab 2: DTOs and boundary validation                       | Completed (learner-reported)     | On 2026-11-26, the learner reported finishing Lab 2. The scope is recorded below. Exact test/check commands and criterion-by-criterion demonstration evidence were not supplied in this progress update; this does not imply Phase 2 sign-off. |
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested           | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                     |
-| Phase 2 — Lab 4: query validation                                   | In progress                      | Parts 1–3 implemented and tested. HTTP examples and Lab 4 completion evidence (Part 4) remain.                                                                                                                                                 |
+| Phase 2 — Lab 4: query validation                                   | Implemented and tested           | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                   |
 | Phase 3 — PostgreSQL persistence and data modeling                  | Not started                      | ORM choice must be discussed at kickoff. The PDF specifies Prisma by default; TypeORM requires mentor approval at kickoff and equivalent migrations/schema.                                                                                    |
 | Phase 4 — Authentication and authorization                          | Not started                      | Depends on Phase 3 sign-off.                                                                                                                                                                                                                   |
 | Phase 5 — Observability and error handling                          | Not started                      | Depends on Phase 4 sign-off.                                                                                                                                                                                                                   |
@@ -105,7 +105,7 @@ Parts 4–5 (2026-11-27): added validated pagination query parameters and standa
 
 Pagination audit correction (2026-11-27): project and task list queries now use configured `DEFAULT_PAGE_SIZE` and reject values above `MAX_PAGE_SIZE`. DTO defaults are intentionally left unset so configuration is applied at the request boundary. Stale historical Part 3 wording corrected. Verified with focused unit tests (37 passed), focused pagination E2E tests (2 passed), `npm run type-check`, `npm run lint`, and `npm run build`. Prettier formatting was applied to the new pipe and this progress file.
 
-## Current checkpoint — Phase 2 Lab 4 Parts 1–2
+## Checkpoint — Phase 2 Lab 4 Parts 1–2
 
 ### Implemented
 
@@ -145,8 +145,9 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - **2026-11-27:** Implemented and verified Lab 3 Parts 4–5: paginated project/task lists, pagination validation and metadata, E2E boundary scenarios, and updated HTTP examples.
 - **2026-11-27:** Implemented and manually exercised Lab 4 Parts 1–2: project/task query DTO validation, CSV task filters, assignee/unassigned filters, and query conflicts. Lab 4 Parts 3–4 remain.
 - **2026-11-27:** Implemented and verified Lab 4 Part 3: allow-listed project/task sort parsing, multiple sort fields, descending order, rejection of duplicate/empty/unsupported/over-three terms, and in-memory repository ordering. Part 4 remains.
+- **2026-11-30:** Implemented and manually verified Lab 4 Part 4: added `docs/http/phase2.http` and exercised project/task pagination, filtering, sorting, and invalid/conflicting query cases. Unit/E2E regressions, type-check, lint, build, and diff checks passed.
 
-## Current checkpoint — Phase 2 Lab 4 Part 3
+## Checkpoint — Phase 2 Lab 4 Part 3
 
 ### Implemented
 
@@ -162,6 +163,22 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - `npm run test:e2e`: passed (12 tests across 4 files).
 - `npm run type-check`, `npm run lint`, `npm run build`, focused Prettier check, and `git diff --check`: passed.
 - HTTP example updates and Part 4 verification remain outstanding; Lab 4 and Phase 2 are not marked complete.
+
+## Checkpoint — Phase 2 Lab 4 Part 4
+
+### Implemented and demonstrated
+
+- Added `docs/http/phase2.http` with project and task setup requests, pagination and sort examples, multi-status/multi-priority filtering, assignee/unassigned filters, and invalid/conflicting query examples.
+- Manually exercised the project and task endpoints. Valid checks covered pagination, project `sort=name,key`, descending project sort, task multi-status/multi-priority filtering, task `sort=-priority,createdAt`, assignee filtering, and assigned/unassigned filtering.
+- Confirmed HTTP 400 responses for invalid page/limit values, unsupported/duplicate/empty/excess sort terms, invalid task boolean/UUID/enums, and conflicting `unassigned=true` plus `assigneeId`.
+- No new automated acceptance-specific E2E tests were added; verification follows the requested manual-exercise approach. Existing automated tests were run as regression checks.
+
+### Verification
+
+- `npm test`: passed (171 tests across 17 files).
+- `npm run test:e2e`: passed (12 tests across 4 files), retaining the existing Phase 1 E2E scenarios.
+- `npm run type-check`, `npm run lint`, `npm run build`, and `git diff --check`: passed.
+- Lab 4 Parts 1–4 are implemented and verified. Phase 2-wide acceptance evidence, CI sign-off, viva, and learner sign-off remain outstanding.
 
 ## Update protocol
 
