@@ -1,4 +1,14 @@
 import type { PaginationOptions } from '../common/pagination.js';
+import type { SortTerm } from '../common/sorting.js';
+
+export const PROJECT_SORT_FIELDS = ['name', 'key', 'createdAt'] as const;
+export const PROJECT_DEFAULT_SORT_QUERY = '-createdAt';
+export const PROJECT_DEFAULT_SORT: readonly ProjectSort[] = [
+  { field: 'createdAt', direction: 'desc' },
+];
+
+export type ProjectSortField = (typeof PROJECT_SORT_FIELDS)[number];
+export type ProjectSort = SortTerm<ProjectSortField>;
 
 export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
 
@@ -31,7 +41,7 @@ export type ProjectUpdate = ProjectPatch;
 
 export type ProjectListQuery = PaginationOptions & {
   status?: ProjectStatus;
-  sort?: 'name' | 'key' | 'createdAt' | '-createdAt';
+  sort?: readonly ProjectSort[];
 };
 
 // Internal update shape used by server-side operations such as task numbering.

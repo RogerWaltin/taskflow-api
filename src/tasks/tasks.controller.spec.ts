@@ -11,10 +11,22 @@ describe('TasksController', () => {
   const taskId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   let controller: TasksController;
   let response: { setHeader: ReturnType<typeof vi.fn> };
-  let service: { createTask: ReturnType<typeof vi.fn>; getProjectTasks: ReturnType<typeof vi.fn>; getTask: ReturnType<typeof vi.fn>; updateTask: ReturnType<typeof vi.fn>; deleteTask: ReturnType<typeof vi.fn> };
+  let service: {
+    createTask: ReturnType<typeof vi.fn>;
+    getProjectTasks: ReturnType<typeof vi.fn>;
+    getTask: ReturnType<typeof vi.fn>;
+    updateTask: ReturnType<typeof vi.fn>;
+    deleteTask: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
-    service = { createTask: vi.fn(), getProjectTasks: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), deleteTask: vi.fn() };
+    service = {
+      createTask: vi.fn(),
+      getProjectTasks: vi.fn(),
+      getTask: vi.fn(),
+      updateTask: vi.fn(),
+      deleteTask: vi.fn(),
+    };
     response = { setHeader: vi.fn() };
     controller = new TasksController(service as unknown as TasksService);
   });
@@ -49,31 +61,46 @@ describe('TasksController', () => {
 
   it('forwards the complete query object so unsupported keys can be rejected', async () => {
     service.getProjectTasks.mockResolvedValue([]);
-    const query = { status: 'TODO', priority: 'HIGH', foo: 'bar' } as never;
+    const query = {
+      status: 'TODO',
+      priority: 'HIGH',
+      foo: 'bar',
+    } as unknown as TaskFiltersDto;
     await controller.getProjectTasks(orgId, projectId, query);
-    expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, query);
+    expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, {
+      ...query,
+      sort: [{ field: 'number', direction: 'desc' }],
+    });
   });
 
   it('passes all supplied supported filters to the service', async () => {
     service.getProjectTasks.mockResolvedValue([]);
-    const filters = { status: 'TODO', priority: 'HIGH', assigneeId: 'user-1' } as never;
+    const filters = {
+      status: 'TODO',
+      priority: 'HIGH',
+      assigneeId: 'user-1',
+    } as unknown as TaskFiltersDto;
     await controller.getProjectTasks(orgId, projectId, filters);
-    expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, filters);
+    expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, {
+      ...filters,
+      sort: [{ field: 'number', direction: 'desc' }],
+    });
   });
 
   it('passes an empty filter object when no filters are supplied', () => {
     const filters = new TaskFiltersDto();
     controller.getProjectTasks(orgId, projectId, filters);
-    expect(service.getProjectTasks).toHaveBeenCalledWith(
-      orgId,
-      projectId,
-      filters,
-    );
+    expect(service.getProjectTasks).toHaveBeenCalledWith(orgId, projectId, {
+      ...filters,
+      sort: [{ field: 'number', direction: 'desc' }],
+    });
   });
 
   it('delegates retrieval of a single task', async () => {
     service.getTask.mockResolvedValue({ id: taskId });
-    await expect(controller.getTask(orgId, taskId)).resolves.toEqual({ id: taskId });
+    await expect(controller.getTask(orgId, taskId)).resolves.toEqual({
+      id: taskId,
+    });
     expect(service.getTask).toHaveBeenCalledWith(orgId, taskId);
   });
 

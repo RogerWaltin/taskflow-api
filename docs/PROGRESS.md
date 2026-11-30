@@ -10,9 +10,9 @@ Last reviewed: 2026-11-27
 
 - **Current phase:** Phase 2 — Fail-Fast Config, Boundary Validation, DTOs vs Entities, Custom Pipes.
 - **Current working unit:** Phase 2 Lab 4 — Query Validation.
-- **Current status:** Lab 4 Parts 1–2 implemented and manually exercised; Parts 3–4 remain. Phase 2 remains in progress.
-- **Current focus:** Allow-listed query fields and actual sorting (Part 3), then HTTP examples and verification (Part 4).
-- **Next action:** Review the Part 1–2 query DTO and filtering behavior before proceeding to Part 3.
+- **Current status:** Lab 4 Parts 1–3 implemented and tested; Part 4 remains. Phase 2 remains in progress.
+- **Current focus:** Update HTTP examples and complete Lab 4 verification (Part 4).
+- **Next action:** Review the Parts 1–3 query validation, filtering, and sorting behavior before proceeding to Part 4.
 
 ## Status definitions
 
@@ -34,7 +34,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 1: fail-fast configuration                            | Completed (learner-reported)     | The learner reported completing Phase 2 Lab 1. Re-open its acceptance criteria only if a regression or explicit review requires it.                                                                                                            |
 | Phase 2 — Lab 2: DTOs and boundary validation                       | Completed (learner-reported)     | On 2026-11-26, the learner reported finishing Lab 2. The scope is recorded below. Exact test/check commands and criterion-by-criterion demonstration evidence were not supplied in this progress update; this does not imply Phase 2 sign-off. |
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested           | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                     |
-| Phase 2 — Lab 4: query validation                                   | In progress                      | Parts 1–2 implemented and manually exercised. Sorting behavior and multi-field allow-list work (Part 3), HTTP examples, and Lab 4 completion evidence (Part 4) remain.                                                                         |
+| Phase 2 — Lab 4: query validation                                   | In progress                      | Parts 1–3 implemented and tested. HTTP examples and Lab 4 completion evidence (Part 4) remain.                                                                                                                                                 |
 | Phase 3 — PostgreSQL persistence and data modeling                  | Not started                      | ORM choice must be discussed at kickoff. The PDF specifies Prisma by default; TypeORM requires mentor approval at kickoff and equivalent migrations/schema.                                                                                    |
 | Phase 4 — Authentication and authorization                          | Not started                      | Depends on Phase 3 sign-off.                                                                                                                                                                                                                   |
 | Phase 5 — Observability and error handling                          | Not started                      | Depends on Phase 4 sign-off.                                                                                                                                                                                                                   |
@@ -144,6 +144,24 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - **2026-11-27:** Implemented and verified Lab 3 Part 3: explicit project/task response DTOs, allow-list mappers, and typed service/controller response contracts.
 - **2026-11-27:** Implemented and verified Lab 3 Parts 4–5: paginated project/task lists, pagination validation and metadata, E2E boundary scenarios, and updated HTTP examples.
 - **2026-11-27:** Implemented and manually exercised Lab 4 Parts 1–2: project/task query DTO validation, CSV task filters, assignee/unassigned filters, and query conflicts. Lab 4 Parts 3–4 remain.
+- **2026-11-27:** Implemented and verified Lab 4 Part 3: allow-listed project/task sort parsing, multiple sort fields, descending order, rejection of duplicate/empty/unsupported/over-three terms, and in-memory repository ordering. Part 4 remains.
+
+## Current checkpoint — Phase 2 Lab 4 Part 3
+
+### Implemented
+
+- Added `ParseSortPipe`, which applies endpoint-specific allow-lists, parses comma-separated terms into `{ field, direction }` instructions, uses the configured default when `sort` is omitted, and rejects unsupported fields, duplicate fields, empty terms, non-string values, and more than three terms with HTTP 400.
+- Applied the pipe to both list endpoints. The DTO continues validating the raw `sort` query value as a string; the boundary pipe produces the structured sort instructions passed through the service to the repository.
+- Updated both in-memory repositories to compare only explicit supported fields. Sort clauses are applied in order; later clauses break ties. Task priorities use the domain order LOW, MEDIUM, HIGH, URGENT.
+- Added unit tests for sort parsing/invalid syntax and repository multi-field ordering. No HTTP documentation was changed; that belongs to Part 4.
+
+### Verification
+
+- Manual HTTP checks passed for project `sort=name,key`, task `sort=-priority,createdAt`, and 400 responses for unknown fields, duplicates, empty fields, and more than three fields.
+- `npm test`: passed (171 tests across 17 files).
+- `npm run test:e2e`: passed (12 tests across 4 files).
+- `npm run type-check`, `npm run lint`, `npm run build`, focused Prettier check, and `git diff --check`: passed.
+- HTTP example updates and Part 4 verification remain outstanding; Lab 4 and Phase 2 are not marked complete.
 
 ## Update protocol
 

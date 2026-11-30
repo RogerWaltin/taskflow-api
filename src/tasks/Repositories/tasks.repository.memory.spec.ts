@@ -77,6 +77,23 @@ describe('InMemoryTasksRepository', () => {
     ).toEqual([3, 2, 1]);
   });
 
+  it('sorts by multiple allowed fields and supports descending order', () => {
+    repo.create(orgA, projectA, 1, { title: 'One', priority: 'HIGH' });
+    repo.create(orgA, projectA, 2, { title: 'Two', priority: 'HIGH' });
+    repo.create(orgA, projectA, 3, { title: 'Three', priority: 'LOW' });
+
+    const result = repo.findByProject(orgA, projectA, {
+      page: 1,
+      limit: 20,
+      sort: [
+        { field: 'priority', direction: 'asc' },
+        { field: 'number', direction: 'desc' },
+      ],
+    });
+
+    expect(result.items.map((task) => task.number)).toEqual([3, 2, 1]);
+  });
+
   it('filters tasks by status, priority, and assignee', () => {
     const first = repo.create(orgA, projectA, 1, {
       title: 'First',

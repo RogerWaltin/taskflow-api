@@ -1,9 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
-
-const PROJECT_SORT_FIELDS = ['name', 'key', 'createdAt', '-createdAt'] as const;
-
-export type ProjectSort = (typeof PROJECT_SORT_FIELDS)[number];
+import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { PROJECT_DEFAULT_SORT_QUERY } from '../projects.types.js';
 
 export class ProjectFiltersDto {
   @IsOptional()
@@ -22,6 +19,6 @@ export class ProjectFiltersDto {
   @Min(1)
   limit?: number;
 
-  @IsIn(PROJECT_SORT_FIELDS)
-  sort: ProjectSort = '-createdAt';
+  @IsString()
+  sort = PROJECT_DEFAULT_SORT_QUERY;
 }

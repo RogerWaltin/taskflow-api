@@ -17,7 +17,14 @@ import type { Response } from 'express';
 import { OrgId } from '../common/decorators/org-id.decorator.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
+import { ParseSortPipe } from '../common/pipes/parse-sort.pipe.js';
 import { TasksService } from './tasks.service.js';
+import {
+  TASK_DEFAULT_SORT,
+  TASK_DEFAULT_SORT_QUERY,
+  TASK_SORT_FIELDS,
+  type TaskSort,
+} from './tasks.types.js';
 
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { TaskFiltersDto } from './dto/task-filters.dto.js';
@@ -48,8 +55,13 @@ export class TasksController {
     @Param('projectId', new ParseUUIDPipe({ version: '4' }))
     projectId: string,
     @Query(PaginationOptionsPipe) filters: TaskFiltersDto,
+    @Query('sort', new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY))
+    sort: readonly TaskSort[] = TASK_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
-    return this.tasksService.getProjectTasks(orgId, projectId, filters);
+    return this.tasksService.getProjectTasks(orgId, projectId, {
+      ...filters,
+      sort,
+    });
   }
 
   @Get('tasks/:taskId')

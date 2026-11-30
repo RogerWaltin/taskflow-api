@@ -89,7 +89,7 @@ describe('ProjectsService', () => {
       status: 'ACTIVE',
       page: 1,
       limit: 20,
-      sort: '-createdAt',
+      sort: [{ field: 'createdAt', direction: 'desc' }],
     });
   });
 
@@ -102,7 +102,7 @@ describe('ProjectsService', () => {
     expect(projectsRepository.list).toHaveBeenCalledWith(orgId, {
       page: 1,
       limit: 20,
-      sort: '-createdAt',
+      sort: [{ field: 'createdAt', direction: 'desc' }],
     });
   });
 
@@ -118,7 +118,7 @@ describe('ProjectsService', () => {
         status,
         page: 1,
         limit: 20,
-        sort: '-createdAt',
+        sort: [{ field: 'createdAt', direction: 'desc' }],
       });
     },
   );

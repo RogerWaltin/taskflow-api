@@ -1,4 +1,19 @@
 import type { PaginationOptions } from '../common/pagination.js';
+import type { SortTerm } from '../common/sorting.js';
+
+export const TASK_SORT_FIELDS = [
+  'number',
+  'priority',
+  'dueDate',
+  'createdAt',
+] as const;
+export const TASK_DEFAULT_SORT_QUERY = '-number';
+export const TASK_DEFAULT_SORT: readonly TaskSort[] = [
+  { field: 'number', direction: 'desc' },
+];
+
+export type TaskSortField = (typeof TASK_SORT_FIELDS)[number];
+export type TaskSort = SortTerm<TaskSortField>;
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
@@ -35,5 +50,5 @@ export interface TaskFilters {
 
 export type TaskListQuery = TaskFilters &
   PaginationOptions & {
-    sort?: 'number' | 'priority' | 'dueDate' | 'createdAt' | '-number';
+    sort?: readonly TaskSort[];
   };

@@ -1,4 +1,3 @@
-
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { InMemoryProjectsRepository } from './projects.repository.memory.js';
 
@@ -49,7 +48,7 @@ describe('InMemoryProjectsRepository', () => {
     expect(result).toBeNull();
   });
 
-  it('should prevent one organization from accessing another organization\'s project', async () => {
+  it("should prevent one organization from accessing another organization's project", async () => {
     const project = await repository.create(orgA, {
       key: 'TF',
       name: 'TaskFlow',
@@ -97,24 +96,45 @@ describe('InMemoryProjectsRepository', () => {
   });
 
   it('should list newest projects first', async () => {
-  const first = await repository.create(orgA, {
-    key: 'TF',
-    name: 'TaskFlow',
+    const first = await repository.create(orgA, {
+      key: 'TF',
+      name: 'TaskFlow',
+    });
+
+    // Give the second project a later timestamp.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const second = await repository.create(orgA, {
+      key: 'CRM',
+      name: 'CRM',
+    });
+
+    const projects = await repository.list(orgA, { page: 1, limit: 20 });
+
+    expect(projects.items[0].id).toBe(second.id);
+    expect(projects.items[1].id).toBe(first.id);
   });
 
-  // Give the second project a later timestamp.
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  it('sorts by multiple allowed fields and supports descending order', async () => {
+    await repository.create(orgA, { key: 'AA', name: 'Shared' });
+    await repository.create(orgA, { key: 'BB', name: 'Shared' });
+    await repository.create(orgA, { key: 'CC', name: 'Alpha' });
 
-  const second = await repository.create(orgA, {
-    key: 'CRM',
-    name: 'CRM',
+    const projects = await repository.list(orgA, {
+      page: 1,
+      limit: 20,
+      sort: [
+        { field: 'name', direction: 'asc' },
+        { field: 'key', direction: 'desc' },
+      ],
+    });
+
+    expect(projects.items.map((project) => project.key)).toEqual([
+      'CC',
+      'BB',
+      'AA',
+    ]);
   });
-
-  const projects = await repository.list(orgA, { page: 1, limit: 20 });
-
-  expect(projects.items[0].id).toBe(second.id);
-  expect(projects.items[1].id).toBe(first.id);
-});
 
   it('returns page slices and the total matching project count', async () => {
     for (let index = 0; index < 57; index += 1) {
@@ -290,7 +310,7 @@ describe('InMemoryProjectsRepository', () => {
     expect(result).toBe(false);
   });
 
-  it('should not allow one organization to delete another organization\'s project', async () => {
+  it("should not allow one organization to delete another organization's project", async () => {
     const project = await repository.create(orgA, {
       key: 'TF',
       name: 'TaskFlow',

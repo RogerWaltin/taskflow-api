@@ -8,6 +8,32 @@ import type {
   ProjectInternalPatch,
   ProjectListQuery,
 } from '../projects.types.js';
+import { PROJECT_DEFAULT_SORT } from '../projects.types.js';
+
+function compareProjects(
+  left: Project,
+  right: Project,
+  sort: NonNullable<ProjectListQuery['sort']>,
+): number {
+  for (const term of sort) {
+    const comparison = (() => {
+      switch (term.field) {
+        case 'name':
+          return left.name.localeCompare(right.name);
+        case 'key':
+          return left.key.localeCompare(right.key);
+        case 'createdAt':
+          return Date.parse(left.createdAt) - Date.parse(right.createdAt);
+      }
+    })();
+
+    if (comparison !== 0) {
+      return term.direction === 'desc' ? -comparison : comparison;
+    }
+  }
+
+  return 0;
+}
 
 @Injectable()
 export class InMemoryProjectsRepository extends ProjectsRepository {
@@ -42,19 +68,15 @@ export class InMemoryProjectsRepository extends ProjectsRepository {
     return project;
   }
 
-  async list(
-    orgId: string,
-    query: ProjectListQuery,
-  ) {
+  async list(orgId: string, query: ProjectListQuery) {
     const matchingProjects = [...this.projects.values()]
       .filter(
         (project) =>
           project.organizationId === orgId &&
           (query.status === undefined || project.status === query.status),
       )
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      .sort((a, b) =>
+        compareProjects(a, b, query.sort ?? PROJECT_DEFAULT_SORT),
       );
 
     return paginateItems(matchingProjects, query);

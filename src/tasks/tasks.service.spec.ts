@@ -170,7 +170,7 @@ describe('TasksService', () => {
       status: ['TODO'],
       page: 1,
       limit: 20,
-      sort: '-number',
+      sort: [{ field: 'number', direction: 'desc' }],
     });
     expect(result.data.map((item) => item.key)).toEqual(['TF-1', 'TF-2']);
     expect(result.meta).toEqual({
@@ -216,7 +216,7 @@ describe('TasksService', () => {
       ...filters,
       page: 1,
       limit: 20,
-      sort: '-number',
+      sort: [{ field: 'number', direction: 'desc' }],
     });
   });
 

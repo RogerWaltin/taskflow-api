@@ -8,7 +8,68 @@ import type {
   Task,
   TaskListQuery,
   TaskPatch,
+  TaskPriority,
 } from '../tasks.types.js';
+import { TASK_DEFAULT_SORT } from '../tasks.types.js';
+
+const TASK_PRIORITY_ORDER: readonly TaskPriority[] = [
+  'LOW',
+  'MEDIUM',
+  'HIGH',
+  'URGENT',
+];
+
+function compareNullableValues<T>(
+  left: T | null,
+  right: T | null,
+  compare: (leftValue: T, rightValue: T) => number,
+): number {
+  if (left === null) {
+    return right === null ? 0 : -1;
+  }
+
+  if (right === null) {
+    return 1;
+  }
+
+  return compare(left, right);
+}
+
+function compareTasks(
+  left: Task,
+  right: Task,
+  sort: NonNullable<TaskListQuery['sort']>,
+): number {
+  for (const term of sort) {
+    const comparison = (() => {
+      switch (term.field) {
+        case 'number':
+          return left.number - right.number;
+        case 'priority':
+          return compareNullableValues(
+            left.priority,
+            right.priority,
+            (a, b) =>
+              TASK_PRIORITY_ORDER.indexOf(a) - TASK_PRIORITY_ORDER.indexOf(b),
+          );
+        case 'dueDate':
+          return compareNullableValues(
+            left.dueDate,
+            right.dueDate,
+            (a, b) => Date.parse(a) - Date.parse(b),
+          );
+        case 'createdAt':
+          return Date.parse(left.createdAt) - Date.parse(right.createdAt);
+      }
+    })();
+
+    if (comparison !== 0) {
+      return term.direction === 'desc' ? -comparison : comparison;
+    }
+  }
+
+  return 0;
+}
 
 @Injectable()
 export class InMemoryTasksRepository extends TasksRepository {
@@ -78,7 +139,7 @@ export class InMemoryTasksRepository extends TasksRepository {
             ? task.assigneeId === null
             : task.assigneeId !== null),
       )
-      .sort((a, b) => b.number - a.number);
+      .sort((a, b) => compareTasks(a, b, query.sort ?? TASK_DEFAULT_SORT));
 
     return paginateItems(matchingTasks, query);
   }

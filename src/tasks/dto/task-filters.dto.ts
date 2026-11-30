@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsString,
   IsUUID,
   Min,
   Validate,
@@ -13,7 +14,11 @@ import {
   type ValidationArguments,
   type ValidatorConstraintInterface,
 } from 'class-validator';
-import type { TaskPriority, TaskStatus } from '../tasks.types.js';
+import {
+  TASK_DEFAULT_SORT_QUERY,
+  type TaskPriority,
+  type TaskStatus,
+} from '../tasks.types.js';
 
 const TASK_STATUSES: TaskStatus[] = [
   'TODO',
@@ -22,14 +27,6 @@ const TASK_STATUSES: TaskStatus[] = [
   'DONE',
 ];
 const TASK_PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
-const TASK_SORT_FIELDS = [
-  'number',
-  'priority',
-  'dueDate',
-  'createdAt',
-  '-number',
-] as const;
-
 @ValidatorConstraint({ name: 'unassignedConflictsWithAssignee', async: false })
 class UnassignedAssigneeConflictConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
@@ -85,6 +82,6 @@ export class TaskFiltersDto {
   @Min(1)
   limit?: number;
 
-  @IsIn(TASK_SORT_FIELDS)
-  sort: (typeof TASK_SORT_FIELDS)[number] = '-number';
+  @IsString()
+  sort = TASK_DEFAULT_SORT_QUERY;
 }

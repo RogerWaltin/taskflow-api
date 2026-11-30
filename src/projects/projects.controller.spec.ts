@@ -44,7 +44,7 @@ describe('ProjectsController', () => {
       status: 'ACTIVE',
       page: undefined,
       limit: undefined,
-      sort: '-createdAt',
+      sort: [{ field: 'createdAt', direction: 'desc' }],
     });
   });
 
@@ -54,7 +54,7 @@ describe('ProjectsController', () => {
     expect(service.fetchProjects).toHaveBeenCalledWith(orgId, {
       page: undefined,
       limit: undefined,
-      sort: '-createdAt',
+      sort: [{ field: 'createdAt', direction: 'desc' }],
       status: undefined,
     });
   });

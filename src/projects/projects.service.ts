@@ -13,6 +13,7 @@ import type {
   ProjectListQuery,
   ProjectUpdate,
 } from './projects.types.js';
+import { PROJECT_DEFAULT_SORT } from './projects.types.js';
 
 @Injectable()
 export class ProjectsService {
@@ -31,7 +32,7 @@ export class ProjectsService {
       ...query,
       page: query.page ?? 1,
       limit: query.limit ?? 20,
-      sort: query.sort ?? '-createdAt',
+      sort: query.sort ?? PROJECT_DEFAULT_SORT,
     };
     const result = await this.projectsRepository.list(orgId, pagination);
     const data = result.items.map(toProjectResponse);

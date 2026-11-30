@@ -21,6 +21,7 @@ import type {
   TaskPatch,
   TaskStatus,
 } from './tasks.types.js';
+import { TASK_DEFAULT_SORT } from './tasks.types.js';
 
 const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   TODO: ['IN_PROGRESS'],
@@ -129,7 +130,7 @@ export class TasksService {
       ...filters,
       page: filters.page ?? 1,
       limit: filters.limit ?? 20,
-      sort: filters.sort ?? '-number',
+      sort: filters.sort ?? TASK_DEFAULT_SORT,
     };
     const result = this.tasksRepository.findByProject(orgId, projectId, query);
     const data = result.items.map((task) => toTaskResponse(task, project.key));

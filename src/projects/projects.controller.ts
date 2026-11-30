@@ -15,11 +15,18 @@ import {
 import { OrgId } from '../common/decorators/org-id.decorator.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
+import { ParseSortPipe } from '../common/pipes/parse-sort.pipe.js';
 import { ProjectsService } from './projects.service.js';
 
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import { ProjectFiltersDto } from './dto/project-filters.dto.js';
 import type { ProjectResponseDto } from './dto/project-response.dto.js';
+import {
+  PROJECT_DEFAULT_SORT,
+  PROJECT_DEFAULT_SORT_QUERY,
+  PROJECT_SORT_FIELDS,
+  type ProjectSort,
+} from './projects.types.js';
 import { UpdateProjectDto } from './dto/update-project.dto.js';
 
 @Controller('projects')
@@ -30,8 +37,13 @@ export class ProjectsController {
   fetchProjects(
     @OrgId() orgId: string,
     @Query(PaginationOptionsPipe) filters: ProjectFiltersDto,
+    @Query(
+      'sort',
+      new ParseSortPipe(PROJECT_SORT_FIELDS, PROJECT_DEFAULT_SORT_QUERY),
+    )
+    sort: readonly ProjectSort[] = PROJECT_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<ProjectResponseDto>> {
-    return this.projectsService.fetchProjects(orgId, filters);
+    return this.projectsService.fetchProjects(orgId, { ...filters, sort });
   }
 
   @Get(':id')
