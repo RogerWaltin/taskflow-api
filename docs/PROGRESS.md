@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-11-30
+Last reviewed: 2026-12-01
 
 ## Current position
 
 - **Current phase:** Phase 2 — Fail-Fast Config, Boundary Validation, DTOs vs Entities, Custom Pipes.
 - **Current working unit:** Phase 2 Lab 5 — Custom Pipes.
-- **Current status:** Lab 4 Parts 1–4 and Lab 5 Parts 1–4 implemented and tested; Phase 2 remains in progress.
-- **Current focus:** Review the Lab 5 request flow and final verification evidence before Phase 2-wide acceptance review.
-- **Next action:** Walk through the controller → pipe → service → repository flow with the learner.
+- **Current status:** Labs 1–5 are implemented/reported complete; Phase 2 gate review is in progress and sign-off requirements remain outstanding.
+- **Current focus:** Close Phase 2 acceptance-evidence gaps and retain an accurate record of what is verified versus still outstanding.
+- **Next action:** Complete any remaining Phase 2 acceptance demonstrations and obtain a green hosted CI run and learner viva before sign-off.
 
 ## Status definitions
 
@@ -31,12 +31,12 @@ Do not collapse these states into a single "done" label.
 | Phase / working unit                                                | Status                           | Notes                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phase 1 — Architecture, modules, controllers, services, DI and REST | Implementation reported complete | The learner moved on to Phase 2 after completing Phase 1 work. Formal acceptance-criteria evidence, CI sign-off and viva result are not recorded here; do not call the phase formally signed off without checking.                             |
-| Phase 2 — Lab 1: fail-fast configuration                            | Completed (learner-reported)     | The learner reported completing Phase 2 Lab 1. Re-open its acceptance criteria only if a regression or explicit review requires it.                                                                                                            |
+| Phase 2 — Lab 1: fail-fast configuration                            | Completed (learner-reported)     | The learner reported completing Phase 2 Lab 1. The 2026-12-01 gate review added a boot-drill runbook and partially exercised invalid-environment startup; valid-process boot evidence remains outstanding.                                     |
 | Phase 2 — Lab 2: DTOs and boundary validation                       | Completed (learner-reported)     | On 2026-11-26, the learner reported finishing Lab 2. The scope is recorded below. Exact test/check commands and criterion-by-criterion demonstration evidence were not supplied in this progress update; this does not imply Phase 2 sign-off. |
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested           | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                     |
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested           | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                   |
 | Phase 2 — Lab 5: custom pipes                                       | Implemented and tested           | Parts 1–4 implemented; endpoint integration, repeated-parameter rejection, allow-listed sorting, unit/E2E regressions and final checks verified. Phase 2-wide acceptance and sign-off remain.                                                  |
-| Phase 3 — PostgreSQL persistence and data modeling                  | Not started                      | ORM choice must be discussed at kickoff. The PDF specifies Prisma by default; TypeORM requires mentor approval at kickoff and equivalent migrations/schema.                                                                                    |
+| Phase 3 — PostgreSQL persistence and data modeling                  | Not started                      | TypeORM was approved by the learner at kickoff on 2026-12-01. Use committed, forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize.                                                                  |
 | Phase 4 — Authentication and authorization                          | Not started                      | Depends on Phase 3 sign-off.                                                                                                                                                                                                                   |
 | Phase 5 — Observability and error handling                          | Not started                      | Depends on Phase 4 sign-off.                                                                                                                                                                                                                   |
 | Phase 6 — Caching, domain events and background jobs                | Not started                      | Depends on Phase 5 sign-off.                                                                                                                                                                                                                   |
@@ -125,15 +125,15 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 
 ## Phase sign-off record
 
-| Phase   | Acceptance criteria demonstrated | CI green                             | Viva passed  | Learner sign-off |
-| ------- | -------------------------------- | ------------------------------------ | ------------ | ---------------- |
-| Phase 1 | Not recorded                     | Not recorded                         | Not recorded | Not recorded     |
-| Phase 2 | In progress                      | Not recorded for phase-wide sign-off | Not recorded | Not signed off   |
-| Phase 3 | Not started                      | —                                    | —            | —                |
-| Phase 4 | Not started                      | —                                    | —            | —                |
-| Phase 5 | Not started                      | —                                    | —            | —                |
-| Phase 6 | Not started                      | —                                    | —            | —                |
-| Phase 7 | Not started                      | —                                    | —            | —                |
+| Phase   | Acceptance criteria demonstrated | CI green                                                             | Viva passed                                     | Learner sign-off |
+| ------- | -------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------- | ---------------- |
+| Phase 1 | Not recorded                     | Not recorded                                                         | Not recorded                                    | Not recorded     |
+| Phase 2 | In progress                      | Local CI-equivalent checks passed 2026-12-01; hosted CI not recorded | Not passed; learner declined viva on 2026-12-01 | Not signed off   |
+| Phase 3 | Not started                      | —                                                                    | —                                               | —                |
+| Phase 4 | Not started                      | —                                                                    | —                                               | —                |
+| Phase 5 | Not started                      | —                                                                    | —                                               | —                |
+| Phase 6 | Not started                      | —                                                                    | —                                               | —                |
+| Phase 7 | Not started                      | —                                                                    | —                                               | —                |
 
 ## Progress log
 
@@ -150,6 +150,9 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 - **2026-11-30:** Implemented and tested Lab 5 Part 1: unsupported sort errors now include the endpoint's allowed fields. The pipe remains independent of feature modules.
 - **2026-11-30:** Implemented and tested Lab 5 Part 2: added a reusable CSV enum pipe that validates values, rejects repeated parameters/non-strings, and deduplicates with a `Set`.
 - **2026-11-30:** Implemented and verified Lab 5 Parts 3–4: connected CSV pipes to project/task filters, retained sorting pipes at both list endpoints, removed duplicated CSV parsing from DTOs, added integration coverage and HTTP examples, and ran unit/E2E/static checks. Phase 2-wide acceptance and sign-off remain.
+- **2026-12-01:** Phase 2 gate-review follow-up: added missing DTO/body edge-case requests to `docs/http/phase2.http` and documented environment boot and oversized-body drills in `docs/http/phase2-config-drills.md`. Set the JSON parser limit explicitly to 256 KiB and added a 413 E2E regression test. Formatted the previously failing source/test files; `npm run format:check` now passes.
+- **2026-12-01 verification:** `npm run lint`, `npm run type-check`, `npm run build`, `npm test` (181 tests), `npm run test:e2e` (13 tests), `npm run format:check`, and `git diff --check` passed. `git grep -n "process.env" -- src` returned no matches. Invalid startup drills were run with `PORT=abc`, `PORT=abc` plus `MAX_PAGE_SIZE=0`, and `DEFAULT_PAGE_SIZE=50` plus `MAX_PAGE_SIZE=10`; Nest reported the configuration errors and that the application exited with code 1 before listening. The Nest watch wrapper remained in watch mode until stopped, so parent-process termination and a standalone valid-environment server boot were not independently demonstrated.
+- **2026-12-01 outstanding Phase 2 gate evidence:** AC2.1 remains partial until valid standalone boot is demonstrated; AC2.2 HTTP examples now include the documented DTO/query/body cases, but the full request file and generated oversized-body request have not all been manually exercised; AC2.7 regression tests passed, but a criterion-by-criterion Phase 1 HTTP demonstration is not recorded. Hosted CI and the Phase 2 viva remain outstanding. Phase 2 is not signed off.
 
 ## Checkpoint — Phase 2 Lab 4 Part 3
 

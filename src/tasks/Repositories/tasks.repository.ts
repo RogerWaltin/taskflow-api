@@ -14,10 +14,7 @@ export abstract class TasksRepository {
     data: NewTask,
   ): Task;
 
-  abstract findById(
-    orgId: string,
-    taskId: string,
-  ): Task | null;
+  abstract findById(orgId: string, taskId: string): Task | null;
 
   abstract findByProject(
     orgId: string,
@@ -25,19 +22,9 @@ export abstract class TasksRepository {
     query: TaskListQuery,
   ): PaginatedResult<Task>;
 
-  abstract update(
-    orgId: string,
-    taskId: string,
-    data: TaskPatch,
-  ): Task | null;
+  abstract update(orgId: string, taskId: string, data: TaskPatch): Task | null;
 
-  abstract delete(
-    orgId: string,
-    taskId: string,
-  ): boolean;
+  abstract delete(orgId: string, taskId: string): boolean;
 
-  abstract deleteByProject(
-    orgId: string,
-    projectId: string,
-  ): void;
+  abstract deleteByProject(orgId: string, projectId: string): void;
 }

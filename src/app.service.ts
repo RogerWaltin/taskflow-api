@@ -7,6 +7,6 @@ export class AppService {
   }
 
   test(): string {
-  return "Wow test works!";
+    return 'Wow test works!';
   }
 }

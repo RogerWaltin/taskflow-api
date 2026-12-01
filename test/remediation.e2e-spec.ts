@@ -136,7 +136,11 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .set('X-Org-Id', orgA)
       .send({ name: 'Renamed' })
       .expect(200);
-    expect(valid.body).toMatchObject({ id: project.id, key: 'PCH01', name: 'Renamed' });
+    expect(valid.body).toMatchObject({
+      id: project.id,
+      key: 'PCH01',
+      name: 'Renamed',
+    });
     expect(valid.body).not.toHaveProperty('nextTaskNumber');
 
     const first = await createTask(orgA, project.id, { title: 'One' });
@@ -163,14 +167,20 @@ describe('Phase 1 bug remediation (e2e)', () => {
         .get(`/api/v1/projects/${id}`)
         .set('X-Org-Id', org)
         .expect(404);
-      expect(getResponse.body).toMatchObject({ statusCode: 404, message: 'Project not found' });
+      expect(getResponse.body).toMatchObject({
+        statusCode: 404,
+        message: 'Project not found',
+      });
 
       const patchResponse = await api()
         .patch(`/api/v1/projects/${id}`)
         .set('X-Org-Id', org)
         .send({ name: 'Unauthorized change' })
         .expect(404);
-      expect(patchResponse.body).toMatchObject({ statusCode: 404, message: 'Project not found' });
+      expect(patchResponse.body).toMatchObject({
+        statusCode: 404,
+        message: 'Project not found',
+      });
     }
 
     await api()
@@ -221,7 +231,11 @@ describe('Phase 1 bug remediation (e2e)', () => {
     const noOp = await api()
       .patch(`/api/v1/projects/${created.id}`)
       .set('X-Org-Id', orgA)
-      .send({ name: 'TIME1', description: 'Original description', status: 'ACTIVE' })
+      .send({
+        name: 'TIME1',
+        description: 'Original description',
+        status: 'ACTIVE',
+      })
       .expect(200);
     expect(noOp.body.updatedAt).toBe(initialTime);
 
@@ -231,9 +245,9 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .send({ name: 'Renamed' })
       .expect(200);
     expect(renamed.body.name).toBe('Renamed');
-    expect(new Date(renamed.body.updatedAt as string).getTime()).toBeGreaterThanOrEqual(
-      new Date(initialTime).getTime(),
-    );
+    expect(
+      new Date(renamed.body.updatedAt as string).getTime(),
+    ).toBeGreaterThanOrEqual(new Date(initialTime).getTime());
 
     const described = await api()
       .patch(`/api/v1/projects/${created.id}`)
@@ -243,8 +257,9 @@ describe('Phase 1 bug remediation (e2e)', () => {
     expect(described.body.description).toBe('New description');
 
     // The internal counter update driven by task creation still works.
-    const task = await createTask(orgA, created.id, { title: 'Counter probe' })
-      .expect(201);
+    const task = await createTask(orgA, created.id, {
+      title: 'Counter probe',
+    }).expect(201);
     expect(task.body).toMatchObject({ number: 1, key: 'TIME1-1' });
 
     const archived = await api()
@@ -265,7 +280,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .send({ status: 'ARCHIVED' })
       .expect(200);
 
-    const all = await api().get('/api/v1/projects').set('X-Org-Id', orgA).expect(200);
+    const all = await api()
+      .get('/api/v1/projects')
+      .set('X-Org-Id', orgA)
+      .expect(200);
     expect(all.body.data).toHaveLength(2);
     expect(all.body.meta).toEqual({
       page: 1,
@@ -278,13 +296,17 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .get('/api/v1/projects?status=ACTIVE')
       .set('X-Org-Id', orgA)
       .expect(200);
-    expect(activeList.body.data.map((item: { id: string }) => item.id)).toEqual([active.id]);
+    expect(activeList.body.data.map((item: { id: string }) => item.id)).toEqual(
+      [active.id],
+    );
 
     const archivedList = await api()
       .get('/api/v1/projects?status=ARCHIVED')
       .set('X-Org-Id', orgA)
       .expect(200);
-    expect(archivedList.body.data.map((item: { id: string }) => item.id)).toEqual([archived.id]);
+    expect(
+      archivedList.body.data.map((item: { id: string }) => item.id),
+    ).toEqual([archived.id]);
 
     const multipleStatuses = await api()
       .get('/api/v1/projects?status=ACTIVE,ARCHIVED')
@@ -426,7 +448,9 @@ describe('Phase 1 bug remediation (e2e)', () => {
     expect(followed.body.id).toBe(task.body.id);
     expect(followed.body.key).toBe('LOC01-1');
 
-    const failed = await createTask(orgA, otherId, { title: 'No project' }).expect(404);
+    const failed = await createTask(orgA, otherId, {
+      title: 'No project',
+    }).expect(404);
     expect(failed.headers.location).toBeUndefined();
   });
 
@@ -466,6 +490,9 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .set('X-Org-Id', orgA)
       .send({ description: null })
       .expect(200);
-    expect(cleared.body).toMatchObject({ description: null, title: 'Updated title' });
+    expect(cleared.body).toMatchObject({
+      description: null,
+      title: 'Updated title',
+    });
   });
 });

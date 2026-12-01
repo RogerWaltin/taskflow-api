@@ -174,3 +174,144 @@ X-Org-Id: {{org}}
 ###
 GET {{base}}/projects/{{projectId}}/tasks?sort=number,priority,dueDate,createdAt
 X-Org-Id: {{org}}
+
+### ---------------------------------------------------------------------------
+### Request body validation
+### ---------------------------------------------------------------------------
+
+### Unknown body field is rejected (400; prevents over-posting)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "OVER1",
+  "name": "Over-posting probe",
+  "isAdmin": true
+}
+
+### Empty object is rejected with required-field errors (400)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{}
+
+### Whitespace-only project name is rejected after trimming (400)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "SPACE",
+  "name": "      "
+}
+
+### Lowercase key is normalized before validation (201; response key is LOWER)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "lower",
+  "name": "Lowercase key normalization"
+}
+
+### Invalid project keys are rejected (400)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "T",
+  "name": "Too-short key"
+}
+
+###
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "1AB",
+  "name": "Key starts with a number"
+}
+
+###
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "ABCDEF",
+  "name": "Key is too long"
+}
+
+### Project key cannot be changed with PATCH (400)
+PATCH {{base}}/projects/{{projectId}}
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "key": "NEWKEY"
+}
+
+### Invalid UUID path parameter is rejected at the boundary (400, not 404)
+GET {{base}}/projects/not-a-uuid
+X-Org-Id: {{org}}
+
+### Wrong-case enum is rejected; values are not silently normalized (400)
+POST {{base}}/projects/{{projectId}}/tasks
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "title": "Wrong-case priority",
+  "priority": "high"
+}
+
+### Date-only dueDate is rejected; a date-time and timezone are required (400)
+POST {{base}}/projects/{{projectId}}/tasks
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "title": "Date-only due date",
+  "dueDate": "2026-11-17"
+}
+
+### Impossible calendar date is rejected (400)
+POST {{base}}/projects/{{projectId}}/tasks
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "title": "Impossible calendar date",
+  "dueDate": "2026-02-30T00:00:00Z"
+}
+
+### Nullable assignee can be explicitly cleared (200)
+PATCH {{base}}/tasks/{{taskId}}
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{
+  "assigneeId": null
+}
+
+### Prototype-sensitive JSON keys are rejected (400)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{"key":"PROTO","name":"Prototype probe","__proto__":{"polluted":true}}
+
+### Malformed JSON is rejected (400)
+POST {{base}}/projects
+Content-Type: application/json
+X-Org-Id: {{org}}
+
+{"key":"BADJS","name":
+
+### JSON bodies over 256 KiB return 413.
+# See docs/http/phase2-config-drills.md for the reproducible generated-body request.

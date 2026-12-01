@@ -1,12 +1,5 @@
-
 import { plainToInstance, Type } from 'class-transformer';
-import {
-  IsEnum,
-  IsInt,
-  Max,
-  Min,
-  validateSync,
-} from 'class-validator';
+import { IsEnum, IsInt, Max, Min, validateSync } from 'class-validator';
 
 enum NodeEnv {
   DEVELOPMENT = 'development',
@@ -39,10 +32,7 @@ class EnvironmentVariables {
 export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
-  const validatedConfig = plainToInstance(
-    EnvironmentVariables,
-    config,
-  );
+  const validatedConfig = plainToInstance(EnvironmentVariables, config);
 
   const errors = validateSync(validatedConfig, {
     skipMissingProperties: false,

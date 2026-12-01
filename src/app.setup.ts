@@ -21,6 +21,7 @@ export function configureApp(app: INestApplication): void {
   // transformer can discard them and before any controller is reached.
   app.use(
     json({
+      limit: '256kb',
       reviver(key, value) {
         if (PROTOTYPE_KEYS.has(key)) {
           throw Object.assign(

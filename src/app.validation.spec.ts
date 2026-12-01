@@ -62,10 +62,28 @@ describe('request validation boundary', () => {
       .post('/api/v1/projects')
       .set('X-Org-Id', orgId)
       .set('Content-Type', 'application/json')
-      .send('{"key":"PP","name":"prototype probe","__proto__":{"polluted":true}}')
+      .send(
+        '{"key":"PP","name":"prototype probe","__proto__":{"polluted":true}}',
+      )
       .expect(400);
 
     expect(projectsService.createProject).not.toHaveBeenCalled();
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+  });
+
+  it('rejects JSON bodies larger than 256 KiB', async () => {
+    const body = JSON.stringify({
+      key: 'BIG01',
+      name: 'A'.repeat(256 * 1024),
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/projects')
+      .set('X-Org-Id', orgId)
+      .set('Content-Type', 'application/json')
+      .send(body)
+      .expect(413);
+
+    expect(projectsService.createProject).not.toHaveBeenCalled();
   });
 });
