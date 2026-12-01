@@ -7,6 +7,10 @@ import { configureApp } from './app.setup.js';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
 
+  // Allow Nest to run shutdown hooks (and close TypeORM's DataSource) when the
+  // process receives SIGINT or SIGTERM.
+  app.enableShutdownHooks();
+
   // Configure application
   configureApp(app);
 

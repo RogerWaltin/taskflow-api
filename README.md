@@ -31,6 +31,25 @@
 $ npm install
 ```
 
+## Local PostgreSQL
+
+The local database is defined in `compose.yaml`. Start it, then copy the
+example environment file if you have not already done so:
+
+```bash
+$ docker compose up -d
+$ cp .env.example .env
+```
+
+`DATABASE_URL` in `.env` must point at the running PostgreSQL instance. The
+Compose defaults use `taskflow` for the user, password, and database name, and
+publish the database on host port `5433` to avoid clashing with an existing
+local PostgreSQL on `5432`.
+
+Stop the database with `docker compose down`. The named volume keeps its data
+between runs; use `docker compose down -v` only when you intentionally want to
+delete it.
+
 ## Compile and run the project
 
 ```bash

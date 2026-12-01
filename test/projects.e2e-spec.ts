@@ -2,8 +2,10 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { testDataSource } from './test-data-source.js';
 
 describe('Projects BUG-03 (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -12,7 +14,10 @@ describe('Projects BUG-03 (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(DataSource)
+      .useValue(testDataSource)
+      .compile();
 
     app = moduleFixture.createNestApplication({ bodyParser: false });
     configureApp(app);

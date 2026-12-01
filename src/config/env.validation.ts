@@ -1,5 +1,13 @@
 import { plainToInstance, Type } from 'class-transformer';
-import { IsEnum, IsInt, Max, Min, validateSync } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  Max,
+  Min,
+  validateSync,
+} from 'class-validator';
 
 enum NodeEnv {
   DEVELOPMENT = 'development',
@@ -10,6 +18,10 @@ enum NodeEnv {
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
   NODE_ENV: NodeEnv = NodeEnv.DEVELOPMENT;
+
+  @IsString()
+  @IsNotEmpty()
+  DATABASE_URL: string;
 
   @Type(() => Number)
   @IsInt()
@@ -29,6 +41,20 @@ class EnvironmentVariables {
   MAX_PAGE_SIZE = 100;
 }
 
+function isPostgresConnectionUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+
+    return (
+      (url.protocol === 'postgres:' || url.protocol === 'postgresql:') &&
+      url.hostname.length > 0 &&
+      url.pathname.length > 1
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
@@ -40,11 +66,24 @@ export function validateEnvironment(
   });
 
   const messages = errors.flatMap((error) =>
-    Object.values(error.constraints ?? {}).map(
-      (message) =>
-        `${error.property}: ${message} (received "${String(error.value)}")`,
-    ),
+    Object.values(error.constraints ?? {}).map((message) => {
+      // Connection strings can contain credentials, so never echo them back.
+      const received =
+        error.property === 'DATABASE_URL' ? '[redacted]' : String(error.value);
+
+      return `${error.property}: ${message} (received "${received}")`;
+    }),
   );
+
+  if (
+    typeof validatedConfig.DATABASE_URL === 'string' &&
+    validatedConfig.DATABASE_URL.length > 0 &&
+    !isPostgresConnectionUrl(validatedConfig.DATABASE_URL)
+  ) {
+    messages.push(
+      'DATABASE_URL: must be a valid PostgreSQL connection URL (for example, postgresql://user:password@localhost:5432/database)',
+    );
+  }
 
   // Cross-field validation
   if (

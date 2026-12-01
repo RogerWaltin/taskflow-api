@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { DatabaseModule } from './database/database.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 
@@ -14,6 +15,7 @@ import { validateEnvironment } from './config/env.validation.js';
       isGlobal: true,
       validate: validateEnvironment,
     }),
+    DatabaseModule,
     ProjectsModule,
     TasksModule,
   ],

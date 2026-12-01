@@ -2,7 +2,9 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDataSource } from '../test/test-data-source.js';
 import { configureApp } from './app.setup.js';
 import { AppModule } from './app.module.js';
 import { ProjectsService } from './projects/projects.service.js';
@@ -22,6 +24,8 @@ describe('request validation boundary', () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     })
+      .overrideProvider(DataSource)
+      .useValue(testDataSource)
       .overrideProvider(ProjectsService)
       .useValue(projectsService)
       .overrideProvider(TasksService)
