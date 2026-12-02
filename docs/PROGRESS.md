@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-01
+Last reviewed: 2026-12-02
 
 ## Current position
 
 - **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 Lab 1 — PostgreSQL and TypeORM database foundation.
-- **Current status:** Lab 1 is implemented and tested: Compose-managed PostgreSQL, validated `DATABASE_URL`, a Nest-managed TypeORM connection, shutdown handling, and focused verification. Project and task repositories remain in memory. Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** Review Lab 1 before starting the relational schema, migrations, and seed work in Lab 2.
-- **Next action:** The learner reviews Lab 1 and explicitly asks to begin Lab 2. TypeORM mentor approval required by the curriculum is still not documented.
+- **Current working unit:** Phase 3 Lab 2 — relational schema, forward-only migrations, constraints, indexes, and seed data. A review checkpoint fixed the issues found in the independent Lab 2 audit.
+- **Current status:** Lab 2 is implemented and verified, including the audit fixes: database-side UUID defaults, deterministic priority and due-date ordering support, safer integration-test setup, stronger constraint/index/delete-semantics coverage, disabled implicit extension installation, and CI test execution. Four TypeORM entity classes mirror the forward-only SQL migration in the working tree; deterministic seed data was verified repeatedly. Project and task repositories remain in memory, so API behavior is unchanged. Phase 3 acceptance criteria are not yet demonstrated.
+- **Current focus:** Review the Lab 2 audit fixes before starting the persistence-repository work in Lab 3.
+- **Next action:** The learner reviews the Lab 2 audit fixes and explicitly authorizes Lab 3. TypeORM mentor approval required by the curriculum is still not documented.
 
 ## Status definitions
 
@@ -36,7 +36,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested                     | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                                                                                                                                                        |
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested                     | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                                                                                                                                                      |
 | Phase 2 — Lab 5: custom pipes                                       | Implemented and tested                     | Parts 1–4 implemented; endpoint integration, repeated-parameter rejection, allow-listed sorting, unit/E2E regressions and final checks verified. Phase 2-wide acceptance and sign-off remain.                                                                                                                                                                                     |
-| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Lab 1 implemented and tested | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Project/task repositories are still in memory. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. |
+| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–2 implemented and tested; audit fixes verified | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Project/task repositories are still in memory. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. |
 | Phase 4 — Authentication and authorization                          | Not started                                | Depends on Phase 3 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 5 — Observability and error handling                          | Not started                                | Depends on Phase 4 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 6 — Caching, domain events and background jobs                | Not started                                | Depends on Phase 5 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
@@ -168,6 +168,7 @@ On 2026-12-01, the learner reported that their mentor approved moving on to Phas
 - **Verification after acceptance tests:** `npm test` passed (181 tests, 18 files); `npm run test:e2e` passed (19 tests, 5 files); `npm run type-check`, `npm run lint`, `npm run build`, `npm run format:check`, focused Prettier checks, and `git diff --check` passed. Focused Prettier initially flagged the new test; formatting was applied and the final checks passed.
 - **Hosted CI and viva:** The learner reports GitHub CI was green after pushing commit `43c1d83`; this could not be independently checked because GitHub CLI is unavailable in the environment. The learner reports their mentor waived the Phase 2 viva. Record this as a reported waiver, not a passed viva; the curriculum's formal sign-off rule says the viva must be passed and defines no waiver process.
 - **Sign-off remains open:** AC2.7's complete scenario mapping is still outstanding. The learner reports a mentor viva waiver; record it as a waiver, not as a passed viva, because the curriculum's formal sign-off requires a passed viva and defines no waiver process. Phase 1's formal sign-off is also “Not recorded” despite being Phase 2's stated prerequisite. Therefore Phase 2 is not signed off.
+- **2026-12-02 Phase 3 Lab 2 audit fixes:** Added database UUID defaults, disabled implicit extension installation, introduced deterministic `priority_rank` ordering and nulls-first due-date indexing, added the destructive-test database guard, expanded definition-level constraint/index and delete-semantics tests, strengthened seed verification, and added unit/E2E tests to CI. Verified against a temporary PostgreSQL 18 cluster; Lab 3 persistence work remains outstanding.
 
 ## Checkpoint — Phase 2 Lab 4 Part 3
 
@@ -284,6 +285,92 @@ On 2026-12-01, the learner reported that their mentor approved moving on to Phas
 ### Next action
 
 The learner reviews Lab 1 and explicitly authorizes Lab 2: relational model, forward-only migrations, constraints, indexes, and seed data.
+
+## Checkpoint — Phase 3 Lab 2: relational schema, migrations, constraints, indexes, and seed data
+
+### Implemented
+
+- Added `OrganizationEntity`, `UserEntity`, `ProjectEntity`, and `TaskEntity` under `src/database/entities/`. They mirror the committed schema and register tenant-scoped columns, uniqueness, and index metadata with TypeORM.
+- Added `src/database/migrations/1764585600000-InitialSchema.ts`, a single forward-only SQL migration that creates `organizations`, `users`, `projects`, and `tasks` with primary keys, foreign keys, uniqueness, check constraints, and eight B-tree/composite indexes. Its `down()` deliberately throws.
+- Added a composite `tasks → projects` foreign key on `(organization_id, project_id)` and a composite `tasks → users` assignee foreign key on `(organization_id, assignee_id)` with `ON DELETE SET NULL (assignee_id)`. This makes cross-tenant references invalid at the database level.
+- Kept project keys non-unique within an organization, preserving the Phase 2 behavior. Task numbers are unique per `(organization_id, project_id)`.
+- Added `src/database/data-source.ts` for the TypeORM CLI and `src/database/seed.ts` with fixed UUIDs and timestamps for two organizations, three users, three projects, and four tasks. Seed inserts use `ON CONFLICT (id) DO UPDATE`, so repeated runs restore the same rows.
+- Added `db:migrate`, `db:migration:show`, and `db:seed` scripts. They build first, then load `.env` through Node's `--env-file-if-exists` support. No `down` command was added because migrations are forward-only.
+- Registered the four entities in `DatabaseModule`; `synchronize` remains `false`.
+- Documented migration, seed, and opt-in schema-test commands in `README.md`, and documented `DATABASE_TEST_URL` in `.env.example`.
+- Added `test/schema.integration.spec.ts` for real DDL, constraints, indexes, cross-tenant rejection, and repeatable seed data, plus a unit test proving the migration refuses to reverse.
+
+### Verification
+
+- Created a separate `taskflow_test` database with `docker compose exec -T postgres createdb -U taskflow taskflow_test`.
+- First `npm run db:migrate` attempt failed: `TypeORMError: InitialSchema migration name is wrong. Migration class name should have a JavaScript timestamp appended.` The class was renamed to `InitialSchema1764585600000` and all imports were updated.
+- After the fix, `DATABASE_URL=.../taskflow_test npm run db:migrate` passed. It created four tables, the TypeORM `migrations` table, and all eight named indexes, then recorded `InitialSchema1764585600000`.
+- `DATABASE_URL=.../taskflow_test npm run db:migration:show` reported `[X] 1 InitialSchema1764585600000`.
+- `DATABASE_URL=.../taskflow_test npm run db:seed` passed and printed `Seed data applied.` The integration test then ran the seed function twice and confirmed identical row counts.
+- `DATABASE_TEST_URL=.../taskflow_test npm test -- test/schema.integration.spec.ts src/database/migrations/1764585600000-InitialSchema.spec.ts`: passed (2 files, 8 tests).
+- `npm test`: passed (20 files, 186 tests; 2 files and 8 tests skipped because the integration suite is opt-in).
+- `npm run test:e2e`: passed (5 files, 19 tests).
+- `npm run type-check`, `npm run lint`, `npm run build`, `npm run format:check`, and `git diff --check`: passed. `git diff --check` emitted a CRLF normalization warning for `package.json` but returned success.
+
+### Not done in this checkpoint
+
+- Project and task repositories still use in-memory implementations. API behavior, services, and response shapes are unchanged.
+- No persistence repositories, transaction boundaries, offset/keyset pagination, bulk creation, N+1 work, EXPLAIN evidence, or PostgreSQL-backed regression suite were added.
+- Phase 3 acceptance criteria AC3.1–AC3.9 are not demonstrated yet.
+- Requirements were taken from the Phase 3 section of `docs/TASKFLOW-CURRICULUM.md`. Targeted PDF text extraction was unavailable in this environment without adding a parsing dependency, so exact PDF-only wording was not independently verified.
+- The curriculum requires mentor approval for TypeORM. The learner selected TypeORM and instructed implementation, but that approval is still not documented in this repository.
+
+### Next action
+
+The learner reviews Lab 2 and explicitly authorizes Lab 3: persistence repositories bound through the existing abstractions, without moving ahead to later Phase 3 work.
+
+## Checkpoint — Phase 3 Lab 2 audit fixes
+
+### Scope
+
+This checkpoint fixed the actionable findings from the independent Lab 2 audit. It did not start Lab 3 persistence repositories, services, transactions, pagination, bulk creation, N+1 work, or EXPLAIN evidence.
+
+### Implemented
+
+- Added `DEFAULT gen_random_uuid()` to all four primary-key columns in the initial migration. PostgreSQL 13+ provides `gen_random_uuid()` in core, so no database extension is required. TypeORM entity inserts that omit an ID now rely on the database default instead of failing.
+- Set `installExtensions: false` on both the application DataSource and the CLI DataSource. `uuidExtension: 'pgcrypto'` only tells TypeORM which built-in function name to use; it does not install an extension. Connecting or booting the application can no longer create `uuid-ossp` or another extension implicitly.
+- Added a stored generated `priority_rank` column to `tasks`: `LOW = 1`, `MEDIUM = 2`, `HIGH = 3`, `URGENT = 4`, and unset priority `= 0`. The priority index now uses `priority_rank`, so ascending priority matches the domain order and puts unset priorities first.
+- Changed the due-date index to `(organization_id, project_id, due_date ASC NULLS FIRST)`. A forward scan supports ascending nulls-first ordering; a backward scan supports descending nulls-last ordering, matching the in-memory repository.
+- Added `project_id` to the assignee and due-date indexes so they match the tenant-plus-project access pattern. The assignee index remains partial on `assignee_id IS NOT NULL`.
+- Extended entity metadata to reduce drift from the migration: named check constraints, column defaults, relationships with matching foreign-key names, and the generated priority column. The migration remains the schema source of truth; TypeORM cannot express every index direction/null-order detail or PostgreSQL's column-list `ON DELETE SET NULL (assignee_id)` variant in decorators.
+- Added a test-database safety guard. Schema tests now refuse to run unless `DATABASE_TEST_URL` has a standalone `test` segment in the database name and does not point at the same database as `DATABASE_URL`. The test placeholder `DATABASE_URL` was changed from `taskflow_test` to `taskflow` so it cannot be confused with the real test database.
+- Replaced name-only schema assertions with definition-level checks for constraint types, columns, check expressions, foreign-key actions, unique keys, index column order, direction, null ordering, and partial predicates.
+- Added integration coverage for database-generated UUIDs through both raw SQL and TypeORM entity saves, generated priority ranks, priority and due-date ordering, duplicate project keys within/across organizations, and delete semantics: organization cascade, project cascade, and assignee `SET NULL` without deleting the task.
+- Strengthened seed verification: repeated seeding must restore a changed project name and task priority, not merely preserve row counts.
+- Added `npm test` and `npm run test:e2e` to CI so unit and E2E regressions run on every push and pull request.
+- Documented UUID generation, disabled implicit extensions, ordering requirements for Lab 3, and the test-database guard in `README.md`.
+
+### Verification
+
+Docker was unavailable, so verification used an isolated temporary PostgreSQL 18 cluster initialized with the installed PostgreSQL binaries on port `5434`. The existing local PostgreSQL service on port `5432` was not modified, and the temporary cluster was stopped and deleted after verification.
+
+- Fresh `npm run db:migrate` against an empty temporary database: passed and created the four tables, constraints, generated priority column, eight indexes, and the migration record.
+- `npm run db:migration:show`: reported `[X] 1 InitialSchema1764585600000`.
+- `npm run db:seed` run twice: passed both times, and the integration test confirmed changed seed rows were restored.
+- Extension check after migration and application connection: only `plpgsql` was installed; neither `uuid-ossp` nor `pgcrypto` was created.
+- `DATABASE_TEST_URL=... npm test`: passed 215 tests across 23 files, including both opt-in database integration suites.
+- `npm test` without `DATABASE_TEST_URL`: passed 198 tests across 21 files, with 2 integration files and 17 tests skipped.
+- `npm run test:e2e`: passed 19 tests across 5 files.
+- `npm run type-check`, `npm run lint`, `npm run build`, `npm run format:check`, and `git diff --check`: passed. Formatting was applied to the new and changed files before the final check. `git diff --check` emitted only CRLF normalization warnings for `.github/workflows/ci.yml` and `package.json`.
+- The safety guard has focused unit coverage for missing/malformed/non-PostgreSQL URLs, names without a test segment, and equality with the application database.
+
+### Not done in this checkpoint
+
+- Project and task repositories still use synchronous in-memory implementations. The audit's repository-contract handoff risk remains intentionally deferred to Lab 3, where persistence requires asynchronous repository methods, generated-ID reloading, and organisation-scoped queries.
+- No PostgreSQL-backed API behavior, transaction boundaries, offset/keyset pagination, bulk creation, N+1 evidence, or EXPLAIN evidence was added.
+- Phase 3 acceptance criteria AC3.1–AC3.9 are still not demonstrated.
+- The initial migration was edited rather than followed by a second migration because it had not yet been committed. Any existing local test schema must be recreated to observe the changes.
+- Requirements were taken from the Phase 3 section of `docs/TASKFLOW-CURRICULUM.md`; exact PDF-only AC3.1–AC3.9 wording has not been independently extracted.
+- The curriculum requires mentor approval for TypeORM. That approval remains undocumented in this repository.
+
+### Next action
+
+The learner reviews the audit fixes and the updated entity/schema relationship, then explicitly authorizes Lab 3: persistence repositories bound through the existing abstractions.
 
 ## Update protocol
 
