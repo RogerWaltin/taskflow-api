@@ -7,6 +7,7 @@ import {
 import { TasksService } from './tasks.service.js';
 import { TasksRepository } from './Repositories/tasks.repository.js';
 import { ProjectsService } from '../projects/projects.service.js';
+import { UnitOfWork } from '../database/unit-of-work.js';
 import type { Task, TaskPatch } from './tasks.types.js';
 import type { Project } from '../projects/projects.types.js';
 
@@ -50,7 +51,13 @@ describe('TasksService', () => {
   };
   let projects: {
     getProjectForTask: ReturnType<typeof vi.fn>;
-    updateTaskNumber: ReturnType<typeof vi.fn>;
+  };
+  let transactionProjects: {
+    findByIdForUpdate: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+  };
+  let unitOfWork: {
+    run: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -62,17 +69,27 @@ describe('TasksService', () => {
       delete: vi.fn(),
       deleteByProject: vi.fn(),
     };
-    projects = { getProjectForTask: vi.fn(), updateTaskNumber: vi.fn() };
+    projects = { getProjectForTask: vi.fn() };
+    transactionProjects = {
+      findByIdForUpdate: vi.fn(),
+      update: vi.fn(),
+    };
+    unitOfWork = {
+      run: vi.fn((work: (repositories: unknown) => Promise<unknown>) =>
+        work({ projects: transactionProjects, tasks: repo }),
+      ),
+    };
     service = new TasksService(
       repo as unknown as TasksRepository,
       projects as unknown as ProjectsService,
+      unitOfWork as unknown as UnitOfWork,
     );
   });
 
-  it('creates a task, increments the project counter, and returns a public key', async () => {
-    projects.getProjectForTask.mockResolvedValue(project);
+  it('creates a task inside a transaction, increments the project counter, and returns a public key', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
     repo.create.mockResolvedValue({ ...task, title: 'Build authentication' });
-    projects.updateTaskNumber.mockResolvedValue({
+    transactionProjects.update.mockResolvedValue({
       ...project,
       nextTaskNumber: 2,
     });
@@ -80,6 +97,10 @@ describe('TasksService', () => {
       title: 'Build authentication',
       priority: 'HIGH',
     });
+    expect(transactionProjects.findByIdForUpdate).toHaveBeenCalledWith(
+      orgId,
+      projectId,
+    );
     expect(repo.create).toHaveBeenCalledWith(orgId, projectId, 1, {
       title: 'Build authentication',
       description: undefined,
@@ -87,13 +108,16 @@ describe('TasksService', () => {
       assigneeId: undefined,
       dueDate: undefined,
     });
-    expect(projects.updateTaskNumber).toHaveBeenCalledWith(orgId, projectId, 2);
+    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
+      nextTaskNumber: 2,
+    });
+    expect(projects.getProjectForTask).not.toHaveBeenCalled();
     expect(result.key).toBe('TF-1');
     expect(result).not.toHaveProperty('organizationId');
   });
 
   it('rejects creation when the project does not exist', async () => {
-    projects.getProjectForTask.mockResolvedValue(null);
+    transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -101,7 +125,7 @@ describe('TasksService', () => {
   });
 
   it('rejects creation in an archived project', async () => {
-    projects.getProjectForTask.mockResolvedValue({
+    transactionProjects.findByIdForUpdate.mockResolvedValue({
       ...project,
       status: 'ARCHIVED',
     });
@@ -111,26 +135,24 @@ describe('TasksService', () => {
     expect(repo.create).not.toHaveBeenCalled();
   });
 
-  it('rolls back the created task if incrementing the project counter fails', async () => {
-    projects.getProjectForTask.mockResolvedValue(project);
+  it('propagates a counter update failure without manual compensation', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
     repo.create.mockResolvedValue(task);
-    projects.updateTaskNumber.mockRejectedValue(new Error('counter failed'));
-    repo.delete.mockResolvedValue(true);
+    transactionProjects.update.mockRejectedValue(new Error('counter failed'));
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toThrow('counter failed');
-    expect(repo.delete).toHaveBeenCalledWith(orgId, taskId);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
-  it('rolls back when the project counter update returns null', async () => {
-    projects.getProjectForTask.mockResolvedValue(project);
+  it('throws when the project counter update returns null', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
     repo.create.mockResolvedValue(task);
-    projects.updateTaskNumber.mockResolvedValue(null);
-    repo.delete.mockResolvedValue(true);
+    transactionProjects.update.mockResolvedValue(null);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(repo.delete).toHaveBeenCalledWith(orgId, taskId);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
   it('retrieves a task with its project key', async () => {

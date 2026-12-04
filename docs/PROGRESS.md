@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-04
 
 ## Current position
 
 - **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 Lab 3 — PostgreSQL persistence repositories bound through the existing abstractions.
-- **Current status:** Lab 3 is implemented and tested. `ProjectsRepository` and `TasksRepository` are bound to PostgreSQL implementations; the task repository contract and in-memory implementation are asynchronous, and services await persistence. Project and task response mapping, organization scoping, sorting, filtering, and pagination behavior are preserved. Fast unit/E2E tests replace the repository providers with in-memory implementations, while opt-in project, task, and HTTP suites run against a real PostgreSQL test database. Transactions, keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding, and Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** The learner reviews the Lab 3 persistence repositories and the database-backed test strategy.
-- **Next action:** The learner reviews Lab 3 before later Phase 3 work. TypeORM mentor approval required by the curriculum is still not documented.
+- **Current working unit:** Phase 3 checkpoint 1 — transactional task creation and project deletion (a tutoring subdivision, not an official curriculum lab).
+- **Current status:** Labs 1–3 and the first Phase 3 checkpoint are implemented and tested. Task creation now runs in one PostgreSQL transaction: it locks the project row, reads the task counter, inserts the task, and increments the counter, so concurrent creates cannot allocate the same number and a failure rolls back the whole operation. Project deletion also runs in one transaction with the same project lock, so task creation cannot race the delete. The previous compensating `delete` call after a counter failure has been removed because the database now performs a real rollback. Keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding, and Phase 3 acceptance criteria are not yet demonstrated.
+- **Current focus:** The learner reviews the transaction boundary, row locking, rollback behavior, and the new concurrency/rollback tests.
+- **Next action:** The learner reviews checkpoint 1, then explicitly authorizes the next working unit (keyset/cursor pagination). TypeORM mentor approval required by the curriculum is still not documented.
 
 ## Status definitions
 
@@ -36,7 +36,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested                     | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                                                                                                                                                        |
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested                     | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                                                                                                                                                      |
 | Phase 2 — Lab 5: custom pipes                                       | Implemented and tested                     | Parts 1–4 implemented; endpoint integration, repeated-parameter rejection, allow-listed sorting, unit/E2E regressions and final checks verified. Phase 2-wide acceptance and sign-off remain.                                                                                                                                                                                     |
-| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Transactions, keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding. |
+| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 and transaction checkpoint implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. Checkpoint 1 adds a narrow `UnitOfWork` transaction boundary, pessimistic project-row locking, atomic task-number allocation, atomic project deletion, and concurrency/rollback coverage. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding. |
 | Phase 4 — Authentication and authorization                          | Not started                                | Depends on Phase 3 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 5 — Observability and error handling                          | Not started                                | Depends on Phase 4 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 6 — Caching, domain events and background jobs                | Not started                                | Depends on Phase 5 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
@@ -129,7 +129,7 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 | ------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
 | Phase 1 | Not recorded                               | Not recorded                                                                                                      | Not recorded                                                       | Temporarily authorized to proceed; formal sign-off pending |
 | Phase 2 | In progress; AC2.7 mapping remains partial | Local checks passed 2026-12-01; learner reports hosted CI green after commit 43c1d83 (not independently verified) | Mentor viva waiver reported by learner 2026-12-01; viva not passed | Temporarily authorized to proceed; formal sign-off pending |
-| Phase 3 | In progress; Lab 1 foundation only         | Not recorded                                                                                                      | —                                                                  | —                                                          |
+| Phase 3 | In progress; Labs 1–3 and transaction checkpoint implemented and tested, but AC3.1–AC3.9 are not demonstrated | Local checks passed 2026-12-04; hosted CI not recorded                                                    | —                                                                  | —                                                          |
 | Phase 4 | Not started                                | —                                                                                                                 | —                                                                  | —                                                          |
 | Phase 5 | Not started                                | —                                                                                                                 | —                                                                  | —                                                          |
 | Phase 6 | Not started                                | —                                                                                                                 | —                                                                  | —                                                          |
@@ -170,6 +170,7 @@ On 2026-12-01, the learner reported that their mentor approved moving on to Phas
 - **Sign-off remains open:** AC2.7's complete scenario mapping is still outstanding. The learner reports a mentor viva waiver; record it as a waiver, not as a passed viva, because the curriculum's formal sign-off requires a passed viva and defines no waiver process. Phase 1's formal sign-off is also “Not recorded” despite being Phase 2's stated prerequisite. Therefore Phase 2 is not signed off.
 - **2026-12-02 Phase 3 Lab 2 audit fixes:** Added database UUID defaults, disabled implicit extension installation, introduced deterministic `priority_rank` ordering and nulls-first due-date indexing, added the destructive-test database guard, expanded definition-level constraint/index and delete-semantics tests, strengthened seed verification, and added unit/E2E tests to CI. Verified against a temporary PostgreSQL 18 cluster; Lab 3 persistence work remains outstanding.
 - **2026-12-03 Phase 3 Lab 3 persistence repositories:** Made task persistence asynchronous, added PostgreSQL project and task repositories bound through the existing abstractions, preserved organization scoping and API mapping, kept in-memory implementations for fast tests, and added opt-in project/task repository and HTTP regression suites against PostgreSQL. Verified with real-database, unit/E2E, and static checks. Transactions, keyset pagination, bulk creation, N+1/EXPLAIN evidence, and acceptance-criterion demonstration remain outstanding.
+- **2026-12-04 Phase 3 checkpoint 1 transactions:** Added a narrow `UnitOfWork` transaction boundary, transaction-bound PostgreSQL repositories, pessimistic project-row locking, atomic task-number allocation, and atomic project deletion. Removed the compensating delete and the `updateTaskNumber` bridge. Added concurrent-create, rollback, and cross-tenant coverage against PostgreSQL, plus updated unit tests. Verified with real-database unit/E2E suites and static checks. Keyset pagination, bulk creation, N+1/EXPLAIN evidence, and acceptance-criterion demonstration remain outstanding.
 
 ## Checkpoint — Phase 2 Lab 4 Part 3
 
@@ -417,6 +418,64 @@ Verified on 2026-12-03 against an isolated temporary PostgreSQL 18.3 cluster on 
 ### Next action
 
 The learner reviews the Lab 3 repositories, module bindings, and database-backed test strategy, then decides the next Phase 3 working unit. Do not treat Lab 3 as Phase 3 sign-off.
+
+## Checkpoint — Phase 3 checkpoint 1: transactional task creation and project deletion
+
+### Scope
+
+This is a tutoring checkpoint, not an official curriculum Lab 4 subdivision. It addresses only the two non-atomic flows identified after Lab 3: task creation (task insert plus project counter increment) and project deletion (task cleanup plus project delete). It does not add keyset pagination, bulk creation, N+1 measurement, EXPLAIN evidence, or any Phase 4+ work. No intentional API request/response change was made.
+
+### Implemented
+
+- Added `src/database/unit-of-work.ts` with:
+  - `TransactionRepositories`, the set of repositories bound to one transaction.
+  - `UnitOfWork.run(work)`, an abstract boundary whose callback must complete for the transaction to commit.
+- Added `src/database/postgres-unit-of-work.ts`. It uses `DataSource.transaction`, constructs transaction-bound `PostgresProjectsRepository` and `PostgresTasksRepository` instances from the transaction's `EntityManager`, and passes them to the callback. A thrown error rolls back every operation performed through those instances.
+- Added `src/database/unit-of-work.module.ts` so feature modules can inject `UnitOfWork` without either feature module owning the other's repository providers.
+- Added `ProjectsRepository.findByIdForUpdate(orgId, id)`. The PostgreSQL implementation uses `findOne` with `lock: { mode: 'pessimistic_write' }`, which emits `SELECT ... FOR UPDATE`. The in-memory implementation and repository stub implement the same contract; the in-memory version does not emulate row locks.
+- Changed the PostgreSQL project/task repository constructors to accept `DataSource | EntityManager`, so one class works both as an injected application provider and as a transaction-bound instance created by the unit of work.
+- Reworked `TasksService.createTask` to run inside `UnitOfWork.run`:
+  1. Lock the project row with `findByIdForUpdate`.
+  2. Return 404 if the project is missing, or 409 if it is archived.
+  3. Read `nextTaskNumber`, insert the task, and update the project counter with `projects.update`.
+  4. Return the mapped response only after the callback succeeds.
+  The manual compensating `tasksRepository.delete` and the `ProjectsService.updateTaskNumber` bridge were removed; the database transaction now provides the rollback.
+- Reworked `ProjectsService.deleteProject` to run inside `UnitOfWork.run`: lock the project row, delete that project's tasks, delete the project, and throw 404 if the project disappeared before deletion. The project lock serializes deletion against task creation, which takes the same lock.
+- Updated `ProjectsModule` and `TasksModule` to import `UnitOfWorkModule`. `ProjectsModule` no longer depends on `TasksRepositoryModule`, because deletion now receives a transaction-bound task repository through the unit of work.
+- Preserved explicit task deletion before project deletion instead of relying on the existing `ON DELETE CASCADE`; this keeps the previous deletion behavior and makes the dependency explicit. The cascade remains a database-level safety net.
+- Added `test/support/in-memory-unit-of-work.ts` for fast tests. It passes the existing in-memory repository instances to the callback; it does not simulate rollback.
+- Updated `test/test-app.ts` to create one in-memory project repository, one in-memory task repository, and one unit of work around those same instances, then override all three provider tokens. This is necessary because the feature modules and `UnitOfWorkModule` are separate Nest module scopes.
+- Updated the task/project service specs for the new transaction seam and added/updated cases for missing projects, archived projects, counter failures, successful project deletion, missing projects on delete, and a project disappearing before deletion.
+- Added `test/unit-of-work.integration.spec.ts` (opt-in PostgreSQL) covering:
+  - Five concurrent task creations allocate `1..5` without duplicate numbers, and the counter ends at `6`.
+  - A failure after task insert and counter update rolls back both changes.
+  - A failure after task cleanup during project deletion restores the deleted tasks.
+  - Locking/reading a foreign organization's project returns `null`, preserving tenant scoping.
+- Extended `test/postgres-api.e2e-spec.ts` with five concurrent HTTP task creations, asserting distinct numbers `1..5` and a final counter of `6`.
+
+### Verification
+
+Verified on 2026-12-04 against an isolated temporary PostgreSQL 18.3 cluster on port `5434` because Docker was unavailable. The local PostgreSQL service on port `5432` was not modified. The destructive suites were run with `--no-file-parallelism`, and the temporary cluster was stopped and deleted after verification.
+
+- Focused service specs (`src/tasks/tasks.service.spec.ts` and `src/projects/projects.service.spec.ts`): passed 57 tests across 2 files.
+- `DATABASE_TEST_URL=... npm test -- --no-file-parallelism`: passed 240 tests across 26 files, including the new unit-of-work integration suite and all existing real-database integration suites.
+- `DATABASE_TEST_URL=... npm run test:e2e -- --no-file-parallelism`: passed 26 tests across 6 files, including the concurrent HTTP task-creation test.
+- `npm test` without `DATABASE_TEST_URL`: passed 198 tests; 42 tests across 5 files were skipped as expected (opt-in integration suites).
+- `npm run test:e2e` without `DATABASE_TEST_URL`: passed 19 tests; the 7 real-database API tests were skipped as expected.
+- `npm run type-check`, `npm run lint`, `npm run build`, `npm run format:check`, and `git diff --check`: passed. Prettier flagged two changed files during the first final check; they were formatted, and the full suites and checks were rerun on the formatted code.
+
+### Not done in this checkpoint
+
+- Keyset/cursor pagination, bulk task creation, N+1 measurement, and EXPLAIN evidence remain outstanding.
+- Phase 3 acceptance criteria AC3.1–AC3.9 are still not demonstrated, and this checkpoint is not Phase 3 sign-off.
+- CI still has no PostgreSQL service, so the real-database suites remain opt-in and are skipped there.
+- The curriculum requires mentor approval for TypeORM. That approval remains undocumented in this repository.
+- The in-memory unit of work used by fast tests does not emulate rollback or row locking; rollback and concurrency evidence comes from the PostgreSQL integration suites.
+- Requirements were taken from the Phase 3 section of `docs/TASKFLOW-CURRICULUM.md`; exact PDF-only AC3.1–AC3.9 wording has not been independently extracted.
+
+### Next action
+
+The learner reviews the transaction boundary, repository locking, rollback behavior, and the new tests. Do not start the next working unit (keyset/cursor pagination) until the learner explicitly authorizes it.
 
 ## Update protocol
 

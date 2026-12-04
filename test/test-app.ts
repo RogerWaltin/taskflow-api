@@ -2,10 +2,12 @@ import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 
 import { AppModule } from '../src/app.module.js';
+import { UnitOfWork } from '../src/database/unit-of-work.js';
 import { ProjectsRepository } from '../src/projects/repositories/projects.repository.js';
 import { InMemoryProjectsRepository } from '../src/projects/repositories/projects.repository.memory.js';
 import { TasksRepository } from '../src/tasks/Repositories/tasks.repository.js';
 import { InMemoryTasksRepository } from '../src/tasks/Repositories/tasks.repository.memory.js';
+import { InMemoryUnitOfWork } from './support/in-memory-unit-of-work.js';
 import { testDataSource } from './test-data-source.js';
 
 /**
@@ -14,13 +16,23 @@ import { testDataSource } from './test-data-source.js';
  * tokens are replaced here to keep these tests independent of a live database.
  */
 export function createTestModuleBuilder() {
+  // The unit of work and both repository tokens must point at the same
+  // in-memory instances so a transaction callback sees the same data as the
+  // services. Nest would otherwise instantiate the test unit of work inside
+  // UnitOfWorkModule, where the feature repository providers are not visible.
+  const projects = new InMemoryProjectsRepository();
+  const tasks = new InMemoryTasksRepository();
+  const unitOfWork = new InMemoryUnitOfWork(projects, tasks);
+
   return Test.createTestingModule({
     imports: [AppModule],
   })
     .overrideProvider(DataSource)
     .useValue(testDataSource)
     .overrideProvider(ProjectsRepository)
-    .useClass(InMemoryProjectsRepository)
+    .useValue(projects)
     .overrideProvider(TasksRepository)
-    .useClass(InMemoryTasksRepository);
+    .useValue(tasks)
+    .overrideProvider(UnitOfWork)
+    .useValue(unitOfWork);
 }

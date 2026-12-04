@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { ProjectsService } from '../projects/projects.service.js';
+import { UnitOfWork } from '../database/unit-of-work.js';
 import { TasksRepository } from './Repositories/tasks.repository.js';
 import { toTaskResponse } from './tasks.mapper.js';
 import { toPaginatedResponse } from '../common/pagination.js';
@@ -36,6 +37,8 @@ export class TasksService {
     @Inject(TasksRepository)
     private readonly tasksRepository: TasksRepository,
     private readonly projectsService: ProjectsService,
+    @Inject(UnitOfWork)
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async createTask(
@@ -43,21 +46,6 @@ export class TasksService {
     projectId: string,
     data: NewTask,
   ): Promise<TaskResponseDto> {
-    const project = await this.projectsService.getProjectForTask(
-      orgId,
-      projectId,
-    );
-
-    if (!project) {
-      throw new NotFoundException('Project not found');
-    }
-
-    if (project.status === 'ARCHIVED') {
-      throw new ConflictException('Cannot create tasks in an archived project');
-    }
-
-    const taskNumber = project.nextTaskNumber;
-
     // Explicitly accept only the permitted fields.
     const taskData: NewTask = {
       title: data.title,
@@ -67,29 +55,34 @@ export class TasksService {
       dueDate: data.dueDate,
     };
 
-    const task = await this.tasksRepository.create(
-      orgId,
-      projectId,
-      taskNumber,
-      taskData,
-    );
+    return this.unitOfWork.run(async ({ projects, tasks }) => {
+      // Lock the project row so concurrent task creations read the same
+      // counter sequentially instead of allocating the same number.
+      const project = await projects.findByIdForUpdate(orgId, projectId);
 
-    try {
-      const updatedProject = await this.projectsService.updateTaskNumber(
-        orgId,
-        projectId,
-        taskNumber + 1,
-      );
+      if (!project) {
+        throw new NotFoundException('Project not found');
+      }
+
+      if (project.status === 'ARCHIVED') {
+        throw new ConflictException(
+          'Cannot create tasks in an archived project',
+        );
+      }
+
+      const taskNumber = project.nextTaskNumber;
+      const task = await tasks.create(orgId, projectId, taskNumber, taskData);
+
+      const updatedProject = await projects.update(orgId, projectId, {
+        nextTaskNumber: taskNumber + 1,
+      });
 
       if (!updatedProject) {
         throw new NotFoundException('Project not found');
       }
-    } catch (error) {
-      await this.tasksRepository.delete(orgId, task.id);
-      throw error;
-    }
 
-    return toTaskResponse(task, project.key);
+      return toTaskResponse(task, project.key);
+    });
   }
 
   async getTask(orgId: string, taskId: string): Promise<TaskResponseDto> {

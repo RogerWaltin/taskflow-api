@@ -3,11 +3,11 @@ import { ProjectsController } from './projects.controller.js';
 import { ProjectsService } from './projects.service.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
 import { PostgresProjectsRepository } from './repositories/projects.repository.postgres.js';
-import { TasksRepositoryModule } from '../tasks/tasks-repository.module.js';
+import { UnitOfWorkModule } from '../database/unit-of-work.module.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
 
 @Module({
-  imports: [TasksRepositoryModule],
+  imports: [UnitOfWorkModule],
   controllers: [ProjectsController],
   providers: [
     ProjectsService,

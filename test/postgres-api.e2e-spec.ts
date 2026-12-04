@@ -271,6 +271,32 @@ describe.skipIf(!safeTestDatabase)(
         .expect(404);
     });
 
+    it('allocates distinct task numbers for concurrent creates', async () => {
+      const project = await createProject();
+
+      const responses = await Promise.all(
+        Array.from({ length: 5 }, (_, index) =>
+          api()
+            .post(`/api/v1/projects/${project.id}/tasks`)
+            .set('X-Org-Id', orgA)
+            .send({ title: `Concurrent task ${index + 1}` })
+            .expect(201),
+        ),
+      );
+
+      expect(
+        responses
+          .map((response) => response.body.number as number)
+          .sort((a, b) => a - b),
+      ).toEqual([1, 2, 3, 4, 5]);
+
+      const rows = await dataSource.query<{ next_task_number: number }[]>(
+        'SELECT next_task_number FROM projects WHERE id = $1',
+        [project.id],
+      );
+      expect(rows[0]?.next_task_number).toBe(6);
+    });
+
     it('keeps organization scopes isolated through PostgreSQL', async () => {
       const project = await createProject(orgA);
       const task = await createTask(project.id);

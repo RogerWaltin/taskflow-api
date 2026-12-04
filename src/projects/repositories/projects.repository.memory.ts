@@ -68,6 +68,12 @@ export class InMemoryProjectsRepository extends ProjectsRepository {
     return project;
   }
 
+  async findByIdForUpdate(orgId: string, id: string): Promise<Project | null> {
+    // The in-memory store has no row locks; transaction isolation is simulated
+    // by the in-memory unit of work.
+    return this.findById(orgId, id);
+  }
+
   async list(orgId: string, query: ProjectListQuery) {
     const matchingProjects = [...this.projects.values()]
       .filter(

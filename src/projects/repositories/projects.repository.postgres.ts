@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
 import { ProjectEntity } from '../../database/entities/project.entity.js';
 import type { PaginatedResult } from '../../common/pagination.js';
@@ -37,13 +38,13 @@ function toProject(entity: ProjectEntity): Project {
 export class PostgresProjectsRepository extends ProjectsRepository {
   constructor(
     @InjectDataSource()
-    private readonly dataSource: DataSource,
+    private readonly source: DataSource | EntityManager,
   ) {
     super();
   }
 
   private get repository() {
-    return this.dataSource.getRepository(ProjectEntity);
+    return this.source.getRepository(ProjectEntity);
   }
 
   async create(orgId: string, data: NewProject): Promise<Project> {
@@ -68,6 +69,15 @@ export class PostgresProjectsRepository extends ProjectsRepository {
     const entity = await this.repository.findOneBy({
       id,
       organizationId: orgId,
+    });
+
+    return entity ? toProject(entity) : null;
+  }
+
+  async findByIdForUpdate(orgId: string, id: string): Promise<Project | null> {
+    const entity = await this.repository.findOne({
+      where: { id, organizationId: orgId },
+      lock: { mode: 'pessimistic_write' },
     });
 
     return entity ? toProject(entity) : null;

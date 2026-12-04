@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
+import { UnitOfWork } from '../database/unit-of-work.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
-import { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
 import type { Project } from './projects.types.js';
 
 describe('ProjectsService', () => {
@@ -27,7 +27,12 @@ describe('ProjectsService', () => {
     update: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
   };
-  let tasksRepository: { deleteByProject: ReturnType<typeof vi.fn> };
+  let transactionProjects: {
+    findByIdForUpdate: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+  };
+  let transactionTasks: { deleteByProject: ReturnType<typeof vi.fn> };
+  let unitOfWork: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     projectsRepository = {
@@ -37,10 +42,19 @@ describe('ProjectsService', () => {
       update: vi.fn(),
       delete: vi.fn(),
     };
-    tasksRepository = { deleteByProject: vi.fn() };
+    transactionProjects = {
+      findByIdForUpdate: vi.fn(),
+      delete: vi.fn(),
+    };
+    transactionTasks = { deleteByProject: vi.fn() };
+    unitOfWork = {
+      run: vi.fn((work: (repositories: unknown) => Promise<unknown>) =>
+        work({ projects: transactionProjects, tasks: transactionTasks }),
+      ),
+    };
     service = new ProjectsService(
       projectsRepository as unknown as ProjectsRepository,
-      tasksRepository as unknown as TasksRepository,
+      unitOfWork as unknown as UnitOfWork,
     );
   });
 
@@ -144,18 +158,6 @@ describe('ProjectsService', () => {
     expect(await service.getProjectForTask(orgId, projectId)).toEqual(project);
   });
 
-  it('updates the task counter through the repository', async () => {
-    projectsRepository.update.mockResolvedValue({
-      ...project,
-      nextTaskNumber: 2,
-    });
-    const result = await service.updateTaskNumber(orgId, projectId, 2);
-    expect(projectsRepository.update).toHaveBeenCalledWith(orgId, projectId, {
-      nextTaskNumber: 2,
-    });
-    expect(result?.nextTaskNumber).toBe(2);
-  });
-
   it('updates project fields and maps the response', async () => {
     projectsRepository.update.mockResolvedValue({
       ...project,
@@ -178,26 +180,41 @@ describe('ProjectsService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('deletes project tasks before deleting the project', async () => {
-    projectsRepository.findById.mockResolvedValue(project);
-    projectsRepository.delete.mockResolvedValue(true);
+  it('deletes project tasks before deleting the project inside a transaction', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+    transactionTasks.deleteByProject.mockResolvedValue(undefined);
+    transactionProjects.delete.mockResolvedValue(true);
     expect(await service.deleteProject(orgId, projectId)).toBe(true);
-    expect(tasksRepository.deleteByProject).toHaveBeenCalledWith(
+    expect(transactionProjects.findByIdForUpdate).toHaveBeenCalledWith(
       orgId,
       projectId,
     );
-    expect(projectsRepository.delete).toHaveBeenCalledWith(orgId, projectId);
+    expect(transactionTasks.deleteByProject).toHaveBeenCalledWith(
+      orgId,
+      projectId,
+    );
+    expect(transactionProjects.delete).toHaveBeenCalledWith(orgId, projectId);
     expect(
-      tasksRepository.deleteByProject.mock.invocationCallOrder[0],
-    ).toBeLessThan(projectsRepository.delete.mock.invocationCallOrder[0]);
+      transactionTasks.deleteByProject.mock.invocationCallOrder[0],
+    ).toBeLessThan(transactionProjects.delete.mock.invocationCallOrder[0]);
+    expect(projectsRepository.delete).not.toHaveBeenCalled();
   });
 
   it('throws and does not delete tasks when the project does not exist', async () => {
-    projectsRepository.findById.mockResolvedValue(null);
+    transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
       service.deleteProject(orgId, projectId),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(tasksRepository.deleteByProject).not.toHaveBeenCalled();
-    expect(projectsRepository.delete).not.toHaveBeenCalled();
+    expect(transactionTasks.deleteByProject).not.toHaveBeenCalled();
+    expect(transactionProjects.delete).not.toHaveBeenCalled();
+  });
+
+  it('throws when the project disappears before deletion', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+    transactionTasks.deleteByProject.mockResolvedValue(undefined);
+    transactionProjects.delete.mockResolvedValue(false);
+    await expect(
+      service.deleteProject(orgId, projectId),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
