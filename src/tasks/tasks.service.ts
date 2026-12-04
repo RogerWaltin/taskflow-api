@@ -67,7 +67,7 @@ export class TasksService {
       dueDate: data.dueDate,
     };
 
-    const task = this.tasksRepository.create(
+    const task = await this.tasksRepository.create(
       orgId,
       projectId,
       taskNumber,
@@ -85,7 +85,7 @@ export class TasksService {
         throw new NotFoundException('Project not found');
       }
     } catch (error) {
-      this.tasksRepository.delete(orgId, task.id);
+      await this.tasksRepository.delete(orgId, task.id);
       throw error;
     }
 
@@ -93,7 +93,7 @@ export class TasksService {
   }
 
   async getTask(orgId: string, taskId: string): Promise<TaskResponseDto> {
-    const task = this.tasksRepository.findById(orgId, taskId);
+    const task = await this.tasksRepository.findById(orgId, taskId);
 
     if (!task) {
       throw new NotFoundException('Task not found');
@@ -132,7 +132,11 @@ export class TasksService {
       limit: filters.limit ?? 20,
       sort: filters.sort ?? TASK_DEFAULT_SORT,
     };
-    const result = this.tasksRepository.findByProject(orgId, projectId, query);
+    const result = await this.tasksRepository.findByProject(
+      orgId,
+      projectId,
+      query,
+    );
     const data = result.items.map((task) => toTaskResponse(task, project.key));
 
     return toPaginatedResponse(data, result.total, query);
@@ -143,7 +147,7 @@ export class TasksService {
     taskId: string,
     data: TaskPatch,
   ): Promise<TaskResponseDto> {
-    const task = this.tasksRepository.findById(orgId, taskId);
+    const task = await this.tasksRepository.findById(orgId, taskId);
 
     if (!task) {
       throw new NotFoundException('Task not found');
@@ -210,7 +214,7 @@ export class TasksService {
       return toTaskResponse(task, project.key);
     }
 
-    const updatedTask = this.tasksRepository.update(orgId, taskId, patch);
+    const updatedTask = await this.tasksRepository.update(orgId, taskId, patch);
 
     if (!updatedTask) {
       throw new NotFoundException('Task not found');
@@ -220,7 +224,7 @@ export class TasksService {
   }
 
   async deleteTask(orgId: string, taskId: string): Promise<void> {
-    const task = this.tasksRepository.findById(orgId, taskId);
+    const task = await this.tasksRepository.findById(orgId, taskId);
 
     if (!task) {
       throw new NotFoundException('Task not found');
@@ -239,7 +243,7 @@ export class TasksService {
       throw new ConflictException('Cannot delete tasks in an archived project');
     }
 
-    const deleted = this.tasksRepository.delete(orgId, taskId);
+    const deleted = await this.tasksRepository.delete(orgId, taskId);
 
     if (!deleted) {
       throw new NotFoundException('Task not found');

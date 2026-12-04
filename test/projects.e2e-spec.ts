@@ -1,23 +1,17 @@
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { testDataSource } from './test-data-source.js';
+import { createTestModuleBuilder } from './test-app.js';
 
 describe('Projects BUG-03 (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DataSource)
-      .useValue(testDataSource)
-      .compile();
+    const moduleFixture: TestingModule =
+      await createTestModuleBuilder().compile();
 
     app = moduleFixture.createNestApplication({ bodyParser: false });
     configureApp(app);

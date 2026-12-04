@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { paginateItems } from '../../common/pagination.js';
+import type { PaginatedResult } from '../../common/pagination.js';
 import { TasksRepository } from './tasks.repository.js';
 
 import type {
@@ -75,12 +76,12 @@ function compareTasks(
 export class InMemoryTasksRepository extends TasksRepository {
   private readonly tasks = new Map<string, Task>();
 
-  create(
+  async create(
     orgId: string,
     projectId: string,
     taskNumber: number,
     data: NewTask,
-  ): Task {
+  ): Promise<Task> {
     const now = new Date().toISOString();
 
     const task: Task = {
@@ -103,7 +104,7 @@ export class InMemoryTasksRepository extends TasksRepository {
     return task;
   }
 
-  findById(orgId: string, taskId: string): Task | null {
+  async findById(orgId: string, taskId: string): Promise<Task | null> {
     const task = this.tasks.get(taskId);
 
     if (!task || task.organizationId !== orgId) {
@@ -113,7 +114,11 @@ export class InMemoryTasksRepository extends TasksRepository {
     return task;
   }
 
-  findByProject(orgId: string, projectId: string, query: TaskListQuery) {
+  async findByProject(
+    orgId: string,
+    projectId: string,
+    query: TaskListQuery,
+  ): Promise<PaginatedResult<Task>> {
     const matchingTasks = [...this.tasks.values()]
       .filter(
         (task) => task.organizationId === orgId && task.projectId === projectId,
@@ -144,8 +149,12 @@ export class InMemoryTasksRepository extends TasksRepository {
     return paginateItems(matchingTasks, query);
   }
 
-  update(orgId: string, taskId: string, data: TaskPatch): Task | null {
-    const task = this.findById(orgId, taskId);
+  async update(
+    orgId: string,
+    taskId: string,
+    data: TaskPatch,
+  ): Promise<Task | null> {
+    const task = await this.findById(orgId, taskId);
 
     if (!task) {
       return null;
@@ -167,8 +176,8 @@ export class InMemoryTasksRepository extends TasksRepository {
     return updatedTask;
   }
 
-  delete(orgId: string, taskId: string): boolean {
-    const task = this.findById(orgId, taskId);
+  async delete(orgId: string, taskId: string): Promise<boolean> {
+    const task = await this.findById(orgId, taskId);
 
     if (!task) {
       return false;
@@ -177,7 +186,7 @@ export class InMemoryTasksRepository extends TasksRepository {
     return this.tasks.delete(taskId);
   }
 
-  deleteByProject(orgId: string, projectId: string): void {
+  async deleteByProject(orgId: string, projectId: string): Promise<void> {
     for (const [taskId, task] of this.tasks) {
       if (task.organizationId === orgId && task.projectId === projectId) {
         this.tasks.delete(taskId);

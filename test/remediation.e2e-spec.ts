@@ -1,11 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { testDataSource } from './test-data-source.js';
+import { createTestModuleBuilder } from './test-app.js';
 
 describe('Phase 1 bug remediation (e2e)', () => {
   const orgA = '33333333-3333-4333-8333-333333333333';
@@ -45,12 +43,8 @@ describe('Phase 1 bug remediation (e2e)', () => {
   }
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DataSource)
-      .useValue(testDataSource)
-      .compile();
+    const moduleFixture: TestingModule =
+      await createTestModuleBuilder().compile();
 
     app = moduleFixture.createNestApplication({ bodyParser: false });
     configureApp(app);

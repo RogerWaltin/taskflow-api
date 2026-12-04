@@ -1,0 +1,358 @@
+import 'reflect-metadata';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import {
+  createMigratedTestDataSource,
+  insertOrganization,
+  insertUser,
+  truncateAllTables,
+} from './support/repository-test-database.js';
+import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
+
+const databaseTestUrl = process.env.DATABASE_TEST_URL;
+const safeTestDatabase = databaseTestUrl
+  ? assertSafeTestDatabaseUrl(databaseTestUrl)
+  : undefined;
+
+// Opt-in: this suite boots the real application against PostgreSQL and
+// truncates its tables between tests. The DataSource provider is replaced with
+// the guarded test connection, but projects and tasks are NOT overridden, so
+// the production repository bindings are the ones under test.
+//
+//   $env:DATABASE_TEST_URL='postgresql://taskflow:taskflow@localhost:5433/taskflow_test'
+//   npm run test:e2e -- --no-file-parallelism test/postgres-api.e2e-spec.ts
+describe.skipIf(!safeTestDatabase)(
+  'PostgreSQL-backed API regression (e2e)',
+  () => {
+    const orgA = '11111111-1111-4111-8111-111111111111';
+    const orgB = '22222222-2222-4222-8222-222222222222';
+    const assigneeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+    let app: INestApplication<App>;
+    let dataSource: DataSource;
+
+    const api = () => request(app.getHttpServer());
+
+    beforeAll(async () => {
+      dataSource = await createMigratedTestDataSource(
+        safeTestDatabase?.url as string,
+      );
+
+      const module = await Test.createTestingModule({
+        imports: [AppModule],
+      })
+        .overrideProvider(DataSource)
+        .useValue(dataSource)
+        .compile();
+
+      app = module.createNestApplication({ bodyParser: false });
+      configureApp(app);
+      await app.init();
+    });
+
+    afterAll(async () => {
+      if (app) {
+        await app.close();
+      }
+
+      if (dataSource?.isInitialized) {
+        await dataSource.destroy();
+      }
+    });
+
+    beforeEach(async () => {
+      await truncateAllTables(dataSource);
+      await insertOrganization(dataSource, 'Organization A', orgA);
+      await insertOrganization(dataSource, 'Organization B', orgB);
+      await insertUser(dataSource, orgA, 'Assignee A', assigneeId);
+    });
+
+    async function createProject(
+      organizationId = orgA,
+      key = 'AB',
+      name = 'Alpha',
+    ): Promise<{ id: string; key: string }> {
+      const response = await api()
+        .post('/api/v1/projects')
+        .set('X-Org-Id', organizationId)
+        .send({ key, name })
+        .expect(201);
+
+      return response.body;
+    }
+
+    async function createTask(
+      projectId: string,
+      payload: Record<string, unknown> = { title: 'A task' },
+      organizationId = orgA,
+    ): Promise<Record<string, unknown>> {
+      const response = await api()
+        .post(`/api/v1/projects/${projectId}/tasks`)
+        .set('X-Org-Id', organizationId)
+        .send(payload)
+        .expect(201);
+
+      return response.body;
+    }
+
+    it('serves the project lifecycle through PostgreSQL', async () => {
+      const created = await createProject();
+
+      expect(created).toMatchObject({
+        key: 'AB',
+        name: 'Alpha',
+        description: null,
+        status: 'ACTIVE',
+      });
+      expect(created).not.toHaveProperty('organizationId');
+      expect(created).not.toHaveProperty('nextTaskNumber');
+
+      const fetched = await api()
+        .get(`/api/v1/projects/${created.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(fetched.body).toEqual(created);
+
+      const listed = await api()
+        .get('/api/v1/projects?sort=name')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        listed.body.data.map((project: { id: string }) => project.id),
+      ).toEqual([created.id]);
+      expect(listed.body.meta).toMatchObject({
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1,
+      });
+
+      const updated = await api()
+        .patch(`/api/v1/projects/${created.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ name: 'Renamed', status: 'ARCHIVED' })
+        .expect(200);
+      expect(updated.body).toMatchObject({
+        id: created.id,
+        name: 'Renamed',
+        status: 'ARCHIVED',
+      });
+
+      await api()
+        .delete(`/api/v1/projects/${created.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(204);
+
+      await api()
+        .get(`/api/v1/projects/${created.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(404);
+    });
+
+    it('paginates projects in the database', async () => {
+      const first = await createProject(orgA, 'P1', 'One');
+      const second = await createProject(orgA, 'P2', 'Two');
+      const third = await createProject(orgA, 'P3', 'Three');
+
+      const pageOne = await api()
+        .get('/api/v1/projects?page=1&limit=2')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      const pageTwo = await api()
+        .get('/api/v1/projects?page=2&limit=2')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+
+      expect(pageOne.body.meta).toMatchObject({
+        page: 1,
+        limit: 2,
+        total: 3,
+        totalPages: 2,
+      });
+      expect(pageOne.body.data).toHaveLength(2);
+      expect(pageTwo.body.meta.total).toBe(3);
+      expect(pageTwo.body.data).toHaveLength(1);
+
+      const returnedIds = [
+        ...pageOne.body.data.map((project: { id: string }) => project.id),
+        ...pageTwo.body.data.map((project: { id: string }) => project.id),
+      ];
+      expect(new Set(returnedIds)).toEqual(
+        new Set([first.id, second.id, third.id]),
+      );
+    });
+
+    it('creates tasks, allocates numbers, and serves filtered lists through PostgreSQL', async () => {
+      const project = await createProject();
+
+      const first = await createTask(project.id, { title: 'First task' });
+      const second = await createTask(project.id, {
+        title: 'Second task',
+        priority: 'HIGH',
+        assigneeId,
+        dueDate: '2026-05-01T00:00:00.000Z',
+      });
+
+      expect(first).toMatchObject({
+        projectId: project.id,
+        number: 1,
+        key: 'AB-1',
+        status: 'TODO',
+        priority: 'MEDIUM',
+        assigneeId: null,
+        dueDate: null,
+      });
+      expect(second).toMatchObject({
+        number: 2,
+        key: 'AB-2',
+        priority: 'HIGH',
+        assigneeId,
+        dueDate: '2026-05-01T00:00:00.000Z',
+      });
+
+      const listed = await api()
+        .get(`/api/v1/projects/${project.id}/tasks`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        listed.body.data.map((task: { number: number }) => task.number),
+      ).toEqual([2, 1]);
+      expect(listed.body.meta.total).toBe(2);
+
+      const filtered = await api()
+        .get(`/api/v1/projects/${project.id}/tasks?priority=HIGH`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        filtered.body.data.map((task: { number: number }) => task.number),
+      ).toEqual([2]);
+
+      const unassigned = await api()
+        .get(`/api/v1/projects/${project.id}/tasks?unassigned=true`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        unassigned.body.data.map((task: { number: number }) => task.number),
+      ).toEqual([1]);
+
+      const updated = await api()
+        .patch(`/api/v1/tasks/${first.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ title: 'Renamed task', status: 'IN_PROGRESS' })
+        .expect(200);
+      expect(updated.body).toMatchObject({
+        id: first.id,
+        title: 'Renamed task',
+        status: 'IN_PROGRESS',
+        number: 1,
+      });
+
+      const fetched = await api()
+        .get(`/api/v1/tasks/${first.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(fetched.body).toEqual(updated.body);
+
+      await api()
+        .delete(`/api/v1/tasks/${first.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(204);
+
+      await api()
+        .get(`/api/v1/tasks/${first.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(404);
+    });
+
+    it('keeps organization scopes isolated through PostgreSQL', async () => {
+      const project = await createProject(orgA);
+      const task = await createTask(project.id);
+
+      await api()
+        .get(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgB)
+        .expect(404);
+
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks`)
+        .set('X-Org-Id', orgB)
+        .send({ title: 'Cross-tenant task' })
+        .expect(404);
+
+      await api()
+        .get(`/api/v1/projects/${project.id}/tasks`)
+        .set('X-Org-Id', orgB)
+        .expect(404);
+
+      await api()
+        .get(`/api/v1/tasks/${task.id}`)
+        .set('X-Org-Id', orgB)
+        .expect(404);
+
+      await api()
+        .delete(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgB)
+        .expect(404);
+
+      await api()
+        .get(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+    });
+
+    it('deletes a project and its tasks from PostgreSQL', async () => {
+      const project = await createProject();
+      const task = await createTask(project.id);
+
+      await api()
+        .delete(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(204);
+
+      await api()
+        .get(`/api/v1/tasks/${task.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(404);
+
+      const rows = await dataSource.query<{ count: number }[]>(
+        'SELECT COUNT(*)::int AS count FROM tasks',
+      );
+      expect(rows[0]?.count).toBe(0);
+    });
+
+    it('rejects task changes in an archived project', async () => {
+      const project = await createProject();
+      const task = await createTask(project.id);
+
+      await api()
+        .patch(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ status: 'ARCHIVED' })
+        .expect(200);
+
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks`)
+        .set('X-Org-Id', orgA)
+        .send({ title: 'Blocked task' })
+        .expect(409);
+
+      await api()
+        .patch(`/api/v1/tasks/${task.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ title: 'Blocked update' })
+        .expect(409);
+
+      await api()
+        .delete(`/api/v1/tasks/${task.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(409);
+    });
+  },
+);

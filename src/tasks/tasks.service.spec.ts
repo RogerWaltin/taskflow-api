@@ -71,7 +71,7 @@ describe('TasksService', () => {
 
   it('creates a task, increments the project counter, and returns a public key', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.create.mockReturnValue({ ...task, title: 'Build authentication' });
+    repo.create.mockResolvedValue({ ...task, title: 'Build authentication' });
     projects.updateTaskNumber.mockResolvedValue({
       ...project,
       nextTaskNumber: 2,
@@ -113,9 +113,9 @@ describe('TasksService', () => {
 
   it('rolls back the created task if incrementing the project counter fails', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.create.mockReturnValue(task);
+    repo.create.mockResolvedValue(task);
     projects.updateTaskNumber.mockRejectedValue(new Error('counter failed'));
-    repo.delete.mockReturnValue(true);
+    repo.delete.mockResolvedValue(true);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toThrow('counter failed');
@@ -124,9 +124,9 @@ describe('TasksService', () => {
 
   it('rolls back when the project counter update returns null', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.create.mockReturnValue(task);
+    repo.create.mockResolvedValue(task);
     projects.updateTaskNumber.mockResolvedValue(null);
-    repo.delete.mockReturnValue(true);
+    repo.delete.mockResolvedValue(true);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -134,7 +134,7 @@ describe('TasksService', () => {
   });
 
   it('retrieves a task with its project key', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     const result = await service.getTask(orgId, taskId);
     expect(repo.findById).toHaveBeenCalledWith(orgId, taskId);
@@ -143,14 +143,14 @@ describe('TasksService', () => {
   });
 
   it('throws when retrieving a missing task', async () => {
-    repo.findById.mockReturnValue(null);
+    repo.findById.mockResolvedValue(null);
     await expect(service.getTask(orgId, taskId)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
 
   it('throws when the task exists but its project cannot be found', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(null);
     await expect(service.getTask(orgId, taskId)).rejects.toBeInstanceOf(
       NotFoundException,
@@ -159,7 +159,7 @@ describe('TasksService', () => {
 
   it('lists project tasks and maps each task to a response', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.findByProject.mockReturnValue({
+    repo.findByProject.mockResolvedValue({
       items: [task, { ...task, id: 'task-2', number: 2 }],
       total: 2,
     });
@@ -183,7 +183,7 @@ describe('TasksService', () => {
 
   it('returns an empty page with zero total pages when the project has no tasks', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.findByProject.mockReturnValue({ items: [], total: 0 });
+    repo.findByProject.mockResolvedValue({ items: [], total: 0 });
     await expect(service.getProjectTasks(orgId, projectId)).resolves.toEqual({
       data: [],
       meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
@@ -200,7 +200,7 @@ describe('TasksService', () => {
 
   it('accepts multiple supported filters together', async () => {
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.findByProject.mockReturnValue({ items: [task], total: 1 });
+    repo.findByProject.mockResolvedValue({ items: [task], total: 1 });
     const filters = {
       status: ['TODO'],
       priority: ['HIGH'],
@@ -221,9 +221,9 @@ describe('TasksService', () => {
   });
 
   it('updates task fields', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.update.mockReturnValue({ ...task, title: 'Updated title' });
+    repo.update.mockResolvedValue({ ...task, title: 'Updated title' });
     const result = await service.updateTask(orgId, taskId, {
       title: 'Updated title',
     });
@@ -234,7 +234,7 @@ describe('TasksService', () => {
   });
 
   it('does not call repository update for a no-op patch', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     const result = await service.updateTask(orgId, taskId, {
       title: task.title,
@@ -252,7 +252,7 @@ describe('TasksService', () => {
       assigneeId: 'user-1',
       dueDate: '2026-12-31',
     };
-    repo.findById.mockReturnValue(original);
+    repo.findById.mockResolvedValue(original);
     projects.getProjectForTask.mockResolvedValue(project);
     repo.update.mockImplementation((_org, _id, patch) => ({
       ...original,
@@ -293,7 +293,7 @@ describe('TasksService', () => {
         dueDate: '2026-12-31',
       };
       const patch = { [field]: value } as TaskPatch;
-      repo.findById.mockReturnValue(original);
+      repo.findById.mockResolvedValue(original);
       projects.getProjectForTask.mockResolvedValue(project);
       repo.update.mockImplementation((_org, _id, update) => ({
         ...original,
@@ -330,7 +330,7 @@ describe('TasksService', () => {
         dueDate: '2026-12-31',
       };
       const patch = { [field]: null } as TaskPatch;
-      repo.findById.mockReturnValue(original);
+      repo.findById.mockResolvedValue(original);
       projects.getProjectForTask.mockResolvedValue(project);
       repo.update.mockImplementation((_org, _id, update) => ({
         ...original,
@@ -390,14 +390,14 @@ describe('TasksService', () => {
   });
 
   it('throws when updating a missing task', async () => {
-    repo.findById.mockReturnValue(null);
+    repo.findById.mockResolvedValue(null);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Updated' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects updates when the parent project is archived', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue({
       ...project,
       status: 'ARCHIVED',
@@ -416,9 +416,9 @@ describe('TasksService', () => {
     ['IN_REVIEW', 'DONE'],
     ['DONE', 'IN_PROGRESS'],
   ] as const)('allows status transition %s -> %s', async (from, to) => {
-    repo.findById.mockReturnValue({ ...task, status: from });
+    repo.findById.mockResolvedValue({ ...task, status: from });
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.update.mockReturnValue({ ...task, status: to });
+    repo.update.mockResolvedValue({ ...task, status: to });
     await expect(
       service.updateTask(orgId, taskId, { status: to }),
     ).resolves.toMatchObject({ status: to });
@@ -432,7 +432,7 @@ describe('TasksService', () => {
     ['DONE', 'TODO'],
     ['DONE', 'IN_REVIEW'],
   ] as const)('rejects status transition %s -> %s', async (from, to) => {
-    repo.findById.mockReturnValue({ ...task, status: from });
+    repo.findById.mockResolvedValue({ ...task, status: from });
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
       service.updateTask(orgId, taskId, { status: to }),
@@ -441,7 +441,7 @@ describe('TasksService', () => {
   });
 
   it('allows setting a task to its current status as a no-op', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
       service.updateTask(orgId, taskId, { status: 'TODO' }),
@@ -450,31 +450,31 @@ describe('TasksService', () => {
   });
 
   it('throws when the repository cannot find the task during update', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.update.mockReturnValue(null);
+    repo.update.mockResolvedValue(null);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Updated' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('deletes a task', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.delete.mockReturnValue(true);
+    repo.delete.mockResolvedValue(true);
     await expect(service.deleteTask(orgId, taskId)).resolves.toBeUndefined();
     expect(repo.delete).toHaveBeenCalledWith(orgId, taskId);
   });
 
   it('throws when deleting a missing task', async () => {
-    repo.findById.mockReturnValue(null);
+    repo.findById.mockResolvedValue(null);
     await expect(service.deleteTask(orgId, taskId)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
 
   it('rejects deletion when the parent project is archived', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue({
       ...project,
       status: 'ARCHIVED',
@@ -486,9 +486,9 @@ describe('TasksService', () => {
   });
 
   it('throws if the repository reports that deletion failed', async () => {
-    repo.findById.mockReturnValue(task);
+    repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
-    repo.delete.mockReturnValue(false);
+    repo.delete.mockResolvedValue(false);
     await expect(service.deleteTask(orgId, taskId)).rejects.toBeInstanceOf(
       NotFoundException,
     );

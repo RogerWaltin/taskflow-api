@@ -1,0 +1,80 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { DataSource } from 'typeorm';
+
+import { databaseEntities } from '../../src/database/entities/index.js';
+import { InitialSchema1764585600000 } from '../../src/database/migrations/1764585600000-InitialSchema.js';
+
+const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+
+/**
+ * Creates a real PostgreSQL DataSource for opt-in repository and API tests.
+ * The committed migration remains the schema source of truth; synchronize is
+ * deliberately disabled so these suites fail if the migration and entities
+ * drift apart.
+ */
+export async function createMigratedTestDataSource(
+  url: string,
+): Promise<DataSource> {
+  const dataSource = new DataSource({
+    type: 'postgres',
+    url,
+    entities: databaseEntities,
+    migrations: [InitialSchema1764585600000],
+    synchronize: false,
+    installExtensions: false,
+    uuidExtension: 'pgcrypto',
+  });
+
+  await dataSource.initialize();
+  await dataSource.runMigrations();
+
+  return dataSource;
+}
+
+/**
+ * Destructive suites share one database in local runs, so they must be run
+ * with `--no-file-parallelism`. Truncating all tenant tables keeps each test
+ * independent without recreating the schema.
+ */
+export async function truncateAllTables(dataSource: DataSource): Promise<void> {
+  await dataSource.query(
+    'TRUNCATE TABLE tasks, projects, users, organizations CASCADE',
+  );
+}
+
+export async function insertOrganization(
+  dataSource: DataSource,
+  name = `Organization ${randomUUID()}`,
+  id = randomUUID(),
+): Promise<string> {
+  await dataSource.query(
+    `INSERT INTO organizations (id, name, created_at, updated_at)
+     VALUES ($1, $2, $3, $4)`,
+    [id, name, FIXED_TIMESTAMP, FIXED_TIMESTAMP],
+  );
+
+  return id;
+}
+
+export async function insertUser(
+  dataSource: DataSource,
+  organizationId: string,
+  name = `User ${randomUUID()}`,
+  id = randomUUID(),
+): Promise<string> {
+  await dataSource.query(
+    `INSERT INTO users (id, organization_id, email, name, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      organizationId,
+      `user-${id}@example.com`,
+      name,
+      FIXED_TIMESTAMP,
+      FIXED_TIMESTAMP,
+    ],
+  );
+
+  return id;
+}

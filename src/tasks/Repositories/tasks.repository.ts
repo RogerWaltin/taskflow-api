@@ -12,19 +12,23 @@ export abstract class TasksRepository {
     projectId: string,
     taskNumber: number,
     data: NewTask,
-  ): Task;
+  ): Promise<Task>;
 
-  abstract findById(orgId: string, taskId: string): Task | null;
+  abstract findById(orgId: string, taskId: string): Promise<Task | null>;
 
   abstract findByProject(
     orgId: string,
     projectId: string,
     query: TaskListQuery,
-  ): PaginatedResult<Task>;
+  ): Promise<PaginatedResult<Task>>;
 
-  abstract update(orgId: string, taskId: string, data: TaskPatch): Task | null;
+  abstract update(
+    orgId: string,
+    taskId: string,
+    data: TaskPatch,
+  ): Promise<Task | null>;
 
-  abstract delete(orgId: string, taskId: string): boolean;
+  abstract delete(orgId: string, taskId: string): Promise<boolean>;
 
-  abstract deleteByProject(orgId: string, projectId: string): void;
+  abstract deleteByProject(orgId: string, projectId: string): Promise<void>;
 }

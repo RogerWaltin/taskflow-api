@@ -1,0 +1,218 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+
+import { TaskEntity } from '../../database/entities/task.entity.js';
+import type { PaginatedResult } from '../../common/pagination.js';
+import type {
+  NewTask,
+  Task,
+  TaskListQuery,
+  TaskPatch,
+} from '../tasks.types.js';
+import { TASK_DEFAULT_SORT } from '../tasks.types.js';
+import { TasksRepository } from './tasks.repository.js';
+
+const TASK_SORT_COLUMNS = {
+  number: 'task.number',
+  priority: 'task.priorityRank',
+  dueDate: 'task.dueDate',
+  createdAt: 'task.createdAt',
+} as const;
+
+function toTask(entity: TaskEntity): Task {
+  return {
+    id: entity.id,
+    projectId: entity.projectId,
+    number: entity.number,
+    title: entity.title,
+    description: entity.description,
+    status: entity.status,
+    priority: entity.priority,
+    assigneeId: entity.assigneeId,
+    dueDate: entity.dueDate ? entity.dueDate.toISOString() : null,
+    createdAt: entity.createdAt.toISOString(),
+    updatedAt: entity.updatedAt.toISOString(),
+    organizationId: entity.organizationId,
+  };
+}
+
+@Injectable()
+export class PostgresTasksRepository extends TasksRepository {
+  constructor(
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
+  ) {
+    super();
+  }
+
+  private get repository() {
+    return this.dataSource.getRepository(TaskEntity);
+  }
+
+  async create(
+    orgId: string,
+    projectId: string,
+    taskNumber: number,
+    data: NewTask,
+  ): Promise<Task> {
+    const saved = await this.repository.save(
+      this.repository.create({
+        organizationId: orgId,
+        projectId,
+        number: taskNumber,
+        title: data.title,
+        description: data.description ?? null,
+        status: 'TODO',
+        priority: data.priority ?? 'MEDIUM',
+        assigneeId: data.assigneeId ?? null,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      }),
+    );
+
+    const persisted = await this.repository.findOneByOrFail({
+      id: saved.id,
+      organizationId: orgId,
+    });
+
+    return toTask(persisted);
+  }
+
+  async findById(orgId: string, taskId: string): Promise<Task | null> {
+    const entity = await this.repository.findOneBy({
+      id: taskId,
+      organizationId: orgId,
+    });
+
+    return entity ? toTask(entity) : null;
+  }
+
+  async findByProject(
+    orgId: string,
+    projectId: string,
+    query: TaskListQuery,
+  ): Promise<PaginatedResult<Task>> {
+    const builder = this.repository
+      .createQueryBuilder('task')
+      .where('task.organizationId = :orgId', { orgId })
+      .andWhere('task.projectId = :projectId', { projectId });
+
+    if (query.status?.length) {
+      builder.andWhere('task.status IN (:...statuses)', {
+        statuses: query.status,
+      });
+    }
+
+    if (query.priority?.length) {
+      builder.andWhere('task.priority IN (:...priorities)', {
+        priorities: query.priority,
+      });
+    }
+
+    if (query.assigneeId !== undefined) {
+      builder.andWhere('task.assigneeId = :assigneeId', {
+        assigneeId: query.assigneeId,
+      });
+    }
+
+    if (query.unassigned !== undefined) {
+      builder.andWhere(
+        query.unassigned
+          ? 'task.assigneeId IS NULL'
+          : 'task.assigneeId IS NOT NULL',
+      );
+    }
+
+    for (const term of query.sort ?? TASK_DEFAULT_SORT) {
+      const nulls =
+        term.field === 'dueDate'
+          ? term.direction === 'asc'
+            ? 'NULLS FIRST'
+            : 'NULLS LAST'
+          : undefined;
+
+      builder.addOrderBy(
+        TASK_SORT_COLUMNS[term.field],
+        term.direction === 'asc' ? 'ASC' : 'DESC',
+        nulls,
+      );
+    }
+
+    // Keep pagination deterministic when the requested sort terms tie.
+    builder.addOrderBy('task.id', 'ASC');
+
+    const [entities, total] = await builder
+      .skip((query.page - 1) * query.limit)
+      .take(query.limit)
+      .getManyAndCount();
+
+    return {
+      items: entities.map(toTask),
+      total,
+    };
+  }
+
+  async update(
+    orgId: string,
+    taskId: string,
+    data: TaskPatch,
+  ): Promise<Task | null> {
+    const entity = await this.repository.findOneBy({
+      id: taskId,
+      organizationId: orgId,
+    });
+
+    if (!entity) {
+      return null;
+    }
+
+    if (data.title !== undefined) {
+      entity.title = data.title;
+    }
+
+    if (data.description !== undefined) {
+      entity.description = data.description;
+    }
+
+    if (data.status !== undefined) {
+      entity.status = data.status;
+    }
+
+    if (data.priority !== undefined) {
+      entity.priority = data.priority;
+    }
+
+    if (data.assigneeId !== undefined) {
+      entity.assigneeId = data.assigneeId;
+    }
+
+    if (data.dueDate !== undefined) {
+      entity.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+    }
+
+    await this.repository.save(entity);
+
+    const persisted = await this.repository.findOneByOrFail({
+      id: taskId,
+      organizationId: orgId,
+    });
+
+    return toTask(persisted);
+  }
+
+  async delete(orgId: string, taskId: string): Promise<boolean> {
+    const result = await this.repository.delete({
+      id: taskId,
+      organizationId: orgId,
+    });
+
+    return (result.affected ?? 0) > 0;
+  }
+
+  async deleteByProject(orgId: string, projectId: string): Promise<void> {
+    await this.repository.delete({
+      organizationId: orgId,
+      projectId,
+    });
+  }
+}

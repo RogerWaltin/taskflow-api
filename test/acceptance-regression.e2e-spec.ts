@@ -1,12 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { testDataSource } from './test-data-source.js';
+import { createTestModuleBuilder } from './test-app.js';
 
 describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
   const orgA = '11111111-1111-4111-8111-111111111111';
@@ -47,12 +44,7 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DataSource)
-      .useValue(testDataSource)
-      .compile();
+    const module = await createTestModuleBuilder().compile();
 
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);

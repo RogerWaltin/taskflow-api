@@ -1,12 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { DataSource } from 'typeorm';
 
-import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { testDataSource } from './test-data-source.js';
+import { createTestModuleBuilder } from './test-app.js';
 
 describe('paginated list responses (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -15,12 +12,7 @@ describe('paginated list responses (e2e)', () => {
   const api = () => request(app.getHttpServer());
 
   beforeEach(async () => {
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DataSource)
-      .useValue(testDataSource)
-      .compile();
+    const module = await createTestModuleBuilder().compile();
 
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);

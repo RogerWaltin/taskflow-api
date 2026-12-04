@@ -70,9 +70,15 @@ application cannot create database extensions implicitly.
 Task priority ordering is stored as an integer rank derived from the fixed
 domain order `LOW < MEDIUM < HIGH < URGENT`, with an unset priority ranking
 first. The due-date index supports `ASC NULLS FIRST`, matching the in-memory
-repository's null handling. PostgreSQL repositories added in Lab 3 must use
-`priority_rank` and explicit null ordering rather than relying on lexical
-`priority` ordering.
+repository's null handling. The PostgreSQL task repository orders by
+`priority_rank` with explicit null ordering for due dates rather than relying on
+lexical `priority` ordering.
+
+The API binds `ProjectsRepository` and `TasksRepository` to their PostgreSQL
+implementations (`projects.repository.postgres.ts` and
+`tasks.repository.postgres.ts`). The in-memory implementations remain in use by
+fast unit and E2E tests, which replace the repository providers rather than
+touching a database.
 
 `db:migrate` builds the project and applies pending migrations using
 `DATABASE_URL`. `db:migration:show` reports migration status without changing
@@ -83,19 +89,27 @@ and tasks; running it again restores the same rows because inserts use
 There is intentionally no `down` script: to change the schema, add a new
 forward migration instead of reversing an applied one.
 
-Schema integration tests are opt-in because they run real DDL and truncate
-tables. Point `DATABASE_TEST_URL` at a separate test database before running
-them:
+Database integration tests are opt-in because they run real DDL, boot the real
+repositories, and truncate tables. Point `DATABASE_TEST_URL` at a separate test
+database before running them:
 
 ```powershell
 $env:DATABASE_TEST_URL = 'postgresql://taskflow:taskflow@localhost:5433/taskflow_test'
-npm test -- test/schema.integration.spec.ts
+npm test -- --no-file-parallelism
+npm run test:e2e -- --no-file-parallelism
 ```
 
-The suite refuses to run unless the database name contains a standalone `test`
+The destructive suites are `test/schema.integration.spec.ts`,
+`test/projects.repository.integration.spec.ts`,
+`test/tasks.repository.integration.spec.ts`, and
+`test/postgres-api.e2e-spec.ts` (an HTTP-level regression run against
+PostgreSQL). Run them with `--no-file-parallelism` because they share one
+database and truncate its tables.
+
+Each suite refuses to run unless the database name contains a standalone `test`
 segment (for example `taskflow_test`) and the URL is not the same database as
-`DATABASE_URL`. This guard is intentionally strict because the suite truncates
-its tables. To reset a local test database after changing an uncommitted
+`DATABASE_URL`. This guard is intentionally strict because the suites truncate
+their tables. To reset a local test database after changing an uncommitted
 migration, drop and recreate its schema:
 
 ```powershell

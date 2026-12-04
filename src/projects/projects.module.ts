@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ProjectsController } from './projects.controller.js';
 import { ProjectsService } from './projects.service.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
-import { InMemoryProjectsRepository } from './repositories/projects.repository.memory.js';
+import { PostgresProjectsRepository } from './repositories/projects.repository.postgres.js';
 import { TasksRepositoryModule } from '../tasks/tasks-repository.module.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
 
@@ -14,7 +14,7 @@ import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.j
     PaginationOptionsPipe,
     {
       provide: ProjectsRepository,
-      useClass: InMemoryProjectsRepository,
+      useClass: PostgresProjectsRepository,
     },
   ],
   exports: [ProjectsService],

@@ -93,8 +93,7 @@ export class ProjectsService {
       throw new NotFoundException('Project not found');
     }
 
-    // Remove the project's tasks before removing the project itself.
-    this.tasksRepository.deleteByProject(orgId, id);
+    await this.tasksRepository.deleteByProject(orgId, id);
 
     return this.projectsRepository.delete(orgId, id);
   }

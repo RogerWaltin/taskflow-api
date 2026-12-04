@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-02
+Last reviewed: 2026-12-03
 
 ## Current position
 
 - **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 Lab 2 — relational schema, forward-only migrations, constraints, indexes, and seed data. A review checkpoint fixed the issues found in the independent Lab 2 audit.
-- **Current status:** Lab 2 is implemented and verified, including the audit fixes: database-side UUID defaults, deterministic priority and due-date ordering support, safer integration-test setup, stronger constraint/index/delete-semantics coverage, disabled implicit extension installation, and CI test execution. Four TypeORM entity classes mirror the forward-only SQL migration in the working tree; deterministic seed data was verified repeatedly. Project and task repositories remain in memory, so API behavior is unchanged. Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** Review the Lab 2 audit fixes before starting the persistence-repository work in Lab 3.
-- **Next action:** The learner reviews the Lab 2 audit fixes and explicitly authorizes Lab 3. TypeORM mentor approval required by the curriculum is still not documented.
+- **Current working unit:** Phase 3 Lab 3 — PostgreSQL persistence repositories bound through the existing abstractions.
+- **Current status:** Lab 3 is implemented and tested. `ProjectsRepository` and `TasksRepository` are bound to PostgreSQL implementations; the task repository contract and in-memory implementation are asynchronous, and services await persistence. Project and task response mapping, organization scoping, sorting, filtering, and pagination behavior are preserved. Fast unit/E2E tests replace the repository providers with in-memory implementations, while opt-in project, task, and HTTP suites run against a real PostgreSQL test database. Transactions, keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding, and Phase 3 acceptance criteria are not yet demonstrated.
+- **Current focus:** The learner reviews the Lab 3 persistence repositories and the database-backed test strategy.
+- **Next action:** The learner reviews Lab 3 before later Phase 3 work. TypeORM mentor approval required by the curriculum is still not documented.
 
 ## Status definitions
 
@@ -36,7 +36,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 3: update and response DTOs                           | Implemented and tested                     | Parts 1–5 implemented and tested: update/response DTOs, explicit mappers, paginated list responses, and updated HTTP examples. Formal Lab 3 acceptance review and Phase 2 sign-off remain.                                                                                                                                                                                        |
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested                     | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                                                                                                                                                      |
 | Phase 2 — Lab 5: custom pipes                                       | Implemented and tested                     | Parts 1–4 implemented; endpoint integration, repeated-parameter rejection, allow-listed sorting, unit/E2E regressions and final checks verified. Phase 2-wide acceptance and sign-off remain.                                                                                                                                                                                     |
-| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–2 implemented and tested; audit fixes verified | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Project/task repositories are still in memory. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. |
+| Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Transactions, keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding. |
 | Phase 4 — Authentication and authorization                          | Not started                                | Depends on Phase 3 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 5 — Observability and error handling                          | Not started                                | Depends on Phase 4 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 6 — Caching, domain events and background jobs                | Not started                                | Depends on Phase 5 sign-off.                                                                                                                                                                                                                                                                                                                                                      |
@@ -169,6 +169,7 @@ On 2026-12-01, the learner reported that their mentor approved moving on to Phas
 - **Hosted CI and viva:** The learner reports GitHub CI was green after pushing commit `43c1d83`; this could not be independently checked because GitHub CLI is unavailable in the environment. The learner reports their mentor waived the Phase 2 viva. Record this as a reported waiver, not a passed viva; the curriculum's formal sign-off rule says the viva must be passed and defines no waiver process.
 - **Sign-off remains open:** AC2.7's complete scenario mapping is still outstanding. The learner reports a mentor viva waiver; record it as a waiver, not as a passed viva, because the curriculum's formal sign-off requires a passed viva and defines no waiver process. Phase 1's formal sign-off is also “Not recorded” despite being Phase 2's stated prerequisite. Therefore Phase 2 is not signed off.
 - **2026-12-02 Phase 3 Lab 2 audit fixes:** Added database UUID defaults, disabled implicit extension installation, introduced deterministic `priority_rank` ordering and nulls-first due-date indexing, added the destructive-test database guard, expanded definition-level constraint/index and delete-semantics tests, strengthened seed verification, and added unit/E2E tests to CI. Verified against a temporary PostgreSQL 18 cluster; Lab 3 persistence work remains outstanding.
+- **2026-12-03 Phase 3 Lab 3 persistence repositories:** Made task persistence asynchronous, added PostgreSQL project and task repositories bound through the existing abstractions, preserved organization scoping and API mapping, kept in-memory implementations for fast tests, and added opt-in project/task repository and HTTP regression suites against PostgreSQL. Verified with real-database, unit/E2E, and static checks. Transactions, keyset pagination, bulk creation, N+1/EXPLAIN evidence, and acceptance-criterion demonstration remain outstanding.
 
 ## Checkpoint — Phase 2 Lab 4 Part 3
 
@@ -371,6 +372,51 @@ Docker was unavailable, so verification used an isolated temporary PostgreSQL 18
 ### Next action
 
 The learner reviews the audit fixes and the updated entity/schema relationship, then explicitly authorizes Lab 3: persistence repositories bound through the existing abstractions.
+
+## Checkpoint — Phase 3 Lab 3: PostgreSQL persistence repositories
+
+### Scope
+
+This checkpoint replaces in-memory persistence with PostgreSQL repositories behind the existing abstractions. It preserves controller/service behavior, explicit response mapping, and organization scoping. It does not add transaction boundaries, keyset pagination, bulk creation, N+1 evidence, EXPLAIN evidence, or any Phase 4+ work.
+
+### Implemented
+
+- Made `TasksRepository` asynchronous: `create`, `findById`, `findByProject`, `update`, `delete`, and `deleteByProject` now return promises. `InMemoryTasksRepository` implements the same asynchronous contract, and its internal lookups are awaited.
+- Updated `TasksService` and `ProjectsService.deleteProject` to await task persistence. No request/response behavior was intentionally changed.
+- Added `PostgresProjectsRepository` (`src/projects/repositories/projects.repository.postgres.ts`). It uses the injected TypeORM `DataSource`, maps `ProjectEntity` rows to the `Project` domain type (including `Date` to ISO strings), scopes every operation by organization, applies status filters and allow-listed sorting, paginates with `skip`/`take`, reloads generated database values after inserts and updates, and preserves the no-op update behavior that leaves `updatedAt` unchanged.
+- Added `PostgresTasksRepository` (`src/tasks/Repositories/tasks.repository.postgres.ts`). It applies the same tenant scoping and reload strategy, supports status/priority/assignee/unassigned filters, orders by the stored `priority_rank` column and explicit due-date null ordering, and preserves the task-number uniqueness enforced by `(organization_id, project_id, number)`.
+- Bound `ProjectsRepository` to `PostgresProjectsRepository` and `TasksRepository` to `PostgresTasksRepository` in their Nest modules.
+- Added `test/test-app.ts`, which builds the fast test module with the in-memory repository providers and the stubbed `DataSource`. Updated the existing unit/E2E suites to use it, so they remain independent of a running PostgreSQL instance.
+- Added opt-in real-database coverage:
+  - `test/projects.repository.integration.spec.ts` — project persistence, defaults, duplicate keys, tenant scoping, status filtering, sorting, pagination, partial updates, explicit nulls, no-op timestamps, and deletes.
+  - `test/tasks.repository.integration.spec.ts` — task persistence, generated values, cross-tenant FK rejection, tenant scoping, filters, priority/due-date ordering, pagination, partial updates, and deletes.
+  - `test/postgres-api.e2e-spec.ts` — boots the real modules and repositories against PostgreSQL and exercises project/task HTTP lifecycles, numbering, filtering, pagination, organization isolation, project deletion cascades, and archived-project conflicts.
+- Added `test/support/repository-test-database.ts` for guarded test DataSource creation, migrations, truncation, and tenant fixtures. Updated `README.md` to describe the PostgreSQL repository bindings and the opt-in suites.
+- Preserved the in-memory repository implementations for unit and fast E2E tests; production module bindings now use PostgreSQL.
+
+### Verification
+
+Verified on 2026-12-03 against an isolated temporary PostgreSQL 18.3 cluster on port `5434` because Docker was unavailable. The local PostgreSQL service on port `5432` was not modified. Destructive suites were run with `--no-file-parallelism` because they share and truncate one test database.
+
+- `npx vitest run --no-file-parallelism test/projects.repository.integration.spec.ts test/tasks.repository.integration.spec.ts`: passed 21 tests across 2 files.
+- `npx vitest run --config ./vitest.config.e2e.ts --no-file-parallelism test/postgres-api.e2e-spec.ts`: passed 6 tests.
+- `DATABASE_TEST_URL=... npm test -- --no-file-parallelism`: passed 236 tests across 25 files, including the schema, connection, project repository, and task repository integration suites.
+- `DATABASE_TEST_URL=... npm run test:e2e -- --no-file-parallelism`: passed 25 tests across 6 files.
+- `npm test` without `DATABASE_TEST_URL`: passed 198 tests; 38 tests in 4 integration files were skipped as expected.
+- `npm run test:e2e` without `DATABASE_TEST_URL`: passed 19 tests; the 6 real-database API tests were skipped as expected.
+- `npm run type-check`, `npm run lint`, `npm run build`, `npm run format:check`, and `git diff --check`: passed after formatting the changed files.
+
+### Not done in this checkpoint
+
+- Project deletion and task-number allocation still perform separate repository calls rather than an atomic transaction. Transaction boundaries and concurrency/rollback drills remain for later Phase 3 work.
+- No keyset pagination, bulk creation, N+1 measurement, or EXPLAIN evidence was added. Existing offset pagination was preserved, not redesigned.
+- Phase 3 acceptance criteria AC3.1–AC3.9 are still not demonstrated. Requirements were taken from the Phase 3 section of `docs/TASKFLOW-CURRICULUM.md`; exact PDF-only acceptance-criterion wording has not been independently extracted.
+- The curriculum requires mentor approval for TypeORM. That approval remains undocumented in this repository.
+- CI has no PostgreSQL service, so the real-database suites remain opt-in and are skipped there.
+
+### Next action
+
+The learner reviews the Lab 3 repositories, module bindings, and database-backed test strategy, then decides the next Phase 3 working unit. Do not treat Lab 3 as Phase 3 sign-off.
 
 ## Update protocol
 
