@@ -11,12 +11,15 @@ import { UnitOfWork } from '../database/unit-of-work.js';
 import { TasksRepository } from './Repositories/tasks.repository.js';
 import { toTaskResponse } from './tasks.mapper.js';
 import { toPaginatedResponse } from '../common/pagination.js';
+import { decodeTaskCursor, encodeTaskCursor } from './task-cursor.js';
 
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import type { TaskResponseDto } from './dto/task-response.dto.js';
 import type {
   NewTask,
   Task,
+  TaskFeedItem,
+  TaskFeedQuery,
   TaskFilters,
   TaskListQuery,
   TaskPatch,
@@ -31,215 +34,119 @@ const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   DONE: ['IN_PROGRESS'],
 };
 
+export interface TaskFeedResponse {
+  data: TaskFeedItem[];
+  meta: { limit: number; hasMore: boolean; nextCursor: string | null };
+}
+
 @Injectable()
 export class TasksService {
   constructor(
-    @Inject(TasksRepository)
-    private readonly tasksRepository: TasksRepository,
+    @Inject(TasksRepository) private readonly tasksRepository: TasksRepository,
     private readonly projectsService: ProjectsService,
-    @Inject(UnitOfWork)
-    private readonly unitOfWork: UnitOfWork,
+    @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async createTask(
-    orgId: string,
-    projectId: string,
-    data: NewTask,
-  ): Promise<TaskResponseDto> {
-    // Explicitly accept only the permitted fields.
+  async createTask(orgId: string, projectId: string, data: NewTask): Promise<TaskResponseDto> {
     const taskData: NewTask = {
-      title: data.title,
-      description: data.description,
-      priority: data.priority ?? 'MEDIUM',
-      assigneeId: data.assigneeId,
-      dueDate: data.dueDate,
+      title: data.title, description: data.description, priority: data.priority ?? 'MEDIUM',
+      assigneeId: data.assigneeId, dueDate: data.dueDate,
     };
-
     return this.unitOfWork.run(async ({ projects, tasks }) => {
-      // Lock the project row so concurrent task creations read the same
-      // counter sequentially instead of allocating the same number.
       const project = await projects.findByIdForUpdate(orgId, projectId);
-
-      if (!project) {
-        throw new NotFoundException('Project not found');
-      }
-
-      if (project.status === 'ARCHIVED') {
-        throw new ConflictException(
-          'Cannot create tasks in an archived project',
-        );
-      }
-
+      if (!project) throw new NotFoundException('Project not found');
+      if (project.status === 'ARCHIVED') throw new ConflictException('Cannot create tasks in an archived project');
       const taskNumber = project.nextTaskNumber;
       const task = await tasks.create(orgId, projectId, taskNumber, taskData);
-
-      const updatedProject = await projects.update(orgId, projectId, {
-        nextTaskNumber: taskNumber + 1,
-      });
-
-      if (!updatedProject) {
-        throw new NotFoundException('Project not found');
-      }
-
+      const updatedProject = await projects.update(orgId, projectId, { nextTaskNumber: taskNumber + 1 });
+      if (!updatedProject) throw new NotFoundException('Project not found');
       return toTaskResponse(task, project.key);
     });
   }
 
+  async getTaskFeed(
+    orgId: string,
+    filters: { projectId?: string; status?: readonly TaskStatus[]; assigneeId?: string; limit: number; cursor?: string },
+  ): Promise<TaskFeedResponse> {
+    const query: TaskFeedQuery = {
+      projectId: filters.projectId,
+      status: filters.status,
+      assigneeId: filters.assigneeId,
+      limit: filters.limit,
+      cursor: decodeTaskCursor(filters.cursor),
+    };
+    const fetched = await this.tasksRepository.findFeed(orgId, query);
+    const hasMore = fetched.length > filters.limit;
+    const data = hasMore ? fetched.slice(0, filters.limit) : fetched;
+    const last = data.at(-1);
+    return {
+      data,
+      meta: {
+        limit: filters.limit,
+        hasMore,
+        nextCursor: hasMore && last
+          ? encodeTaskCursor({ createdAt: last.createdAt, id: last.id })
+          : null,
+      },
+    };
+  }
+
   async getTask(orgId: string, taskId: string): Promise<TaskResponseDto> {
     const task = await this.tasksRepository.findById(orgId, taskId);
-
-    if (!task) {
-      throw new NotFoundException('Task not found');
-    }
-
-    const project = await this.projectsService.getProjectForTask(
-      orgId,
-      task.projectId,
-    );
-
-    if (!project) {
-      throw new NotFoundException('Task not found');
-    }
-
+    if (!task) throw new NotFoundException('Task not found');
+    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    if (!project) throw new NotFoundException('Task not found');
     return toTaskResponse(task, project.key);
   }
 
   async getProjectTasks(
     orgId: string,
     projectId: string,
-    filters: TaskFilters &
-      Partial<Pick<TaskListQuery, 'page' | 'limit' | 'sort'>> = {},
+    filters: TaskFilters & Partial<Pick<TaskListQuery, 'page' | 'limit' | 'sort'>> = {},
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
-    const project = await this.projectsService.getProjectForTask(
-      orgId,
-      projectId,
-    );
-
-    if (!project) {
-      throw new NotFoundException('Project not found');
-    }
-
+    const project = await this.projectsService.getProjectForTask(orgId, projectId);
+    if (!project) throw new NotFoundException('Project not found');
     const query: TaskListQuery = {
-      ...filters,
-      page: filters.page ?? 1,
-      limit: filters.limit ?? 20,
+      ...filters, page: filters.page ?? 1, limit: filters.limit ?? 20,
       sort: filters.sort ?? TASK_DEFAULT_SORT,
     };
-    const result = await this.tasksRepository.findByProject(
-      orgId,
-      projectId,
-      query,
-    );
+    const result = await this.tasksRepository.findByProject(orgId, projectId, query);
     const data = result.items.map((task) => toTaskResponse(task, project.key));
-
     return toPaginatedResponse(data, result.total, query);
   }
 
-  async updateTask(
-    orgId: string,
-    taskId: string,
-    data: TaskPatch,
-  ): Promise<TaskResponseDto> {
+  async updateTask(orgId: string, taskId: string, data: TaskPatch): Promise<TaskResponseDto> {
     const task = await this.tasksRepository.findById(orgId, taskId);
-
-    if (!task) {
-      throw new NotFoundException('Task not found');
+    if (!task) throw new NotFoundException('Task not found');
+    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    if (!project) throw new NotFoundException('Task not found');
+    if (project.status === 'ARCHIVED') throw new ConflictException('Cannot modify tasks in an archived project');
+    if (data.status !== undefined && data.status !== task.status && !ALLOWED_TRANSITIONS[task.status].includes(data.status)) {
+      throw new UnprocessableEntityException(`Cannot move task from ${task.status} to ${data.status}`);
     }
-
-    const project = await this.projectsService.getProjectForTask(
-      orgId,
-      task.projectId,
-    );
-
-    if (!project) {
-      throw new NotFoundException('Task not found');
-    }
-
-    if (project.status === 'ARCHIVED') {
-      throw new ConflictException('Cannot modify tasks in an archived project');
-    }
-
-    if (
-      data.status !== undefined &&
-      data.status !== task.status &&
-      !ALLOWED_TRANSITIONS[task.status].includes(data.status)
-    ) {
-      throw new UnprocessableEntityException(
-        `Cannot move task from ${task.status} to ${data.status}`,
-      );
-    }
-
-    // Only include fields the client actually supplied. Omitted fields must
-    // keep their existing values; explicit nulls are preserved as real updates.
     const patch: TaskPatch = {};
-
-    if (data.title !== undefined) {
-      patch.title = data.title;
-    }
-
-    if (data.description !== undefined) {
-      patch.description = data.description;
-    }
-
-    if (data.status !== undefined) {
-      patch.status = data.status;
-    }
-
-    if (data.priority !== undefined) {
-      patch.priority = data.priority;
-    }
-
-    if (data.assigneeId !== undefined) {
-      patch.assigneeId = data.assigneeId;
-    }
-
-    if (data.dueDate !== undefined) {
-      patch.dueDate = data.dueDate;
-    }
-
-    // A no-op PATCH must not update updatedAt.
+    if (data.title !== undefined) patch.title = data.title;
+    if (data.description !== undefined) patch.description = data.description;
+    if (data.status !== undefined) patch.status = data.status;
+    if (data.priority !== undefined) patch.priority = data.priority;
+    if (data.assigneeId !== undefined) patch.assigneeId = data.assigneeId;
+    if (data.dueDate !== undefined) patch.dueDate = data.dueDate;
     const hasChanges = Object.entries(patch).some(
-      ([field, value]) =>
-        value !== undefined && value !== task[field as keyof Task],
+      ([field, value]) => value !== undefined && value !== task[field as keyof Task],
     );
-
-    if (!hasChanges) {
-      return toTaskResponse(task, project.key);
-    }
-
+    if (!hasChanges) return toTaskResponse(task, project.key);
     const updatedTask = await this.tasksRepository.update(orgId, taskId, patch);
-
-    if (!updatedTask) {
-      throw new NotFoundException('Task not found');
-    }
-
+    if (!updatedTask) throw new NotFoundException('Task not found');
     return toTaskResponse(updatedTask, project.key);
   }
 
   async deleteTask(orgId: string, taskId: string): Promise<void> {
     const task = await this.tasksRepository.findById(orgId, taskId);
-
-    if (!task) {
-      throw new NotFoundException('Task not found');
-    }
-
-    const project = await this.projectsService.getProjectForTask(
-      orgId,
-      task.projectId,
-    );
-
-    if (!project) {
-      throw new NotFoundException('Task not found');
-    }
-
-    if (project.status === 'ARCHIVED') {
-      throw new ConflictException('Cannot delete tasks in an archived project');
-    }
-
+    if (!task) throw new NotFoundException('Task not found');
+    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    if (!project) throw new NotFoundException('Task not found');
+    if (project.status === 'ARCHIVED') throw new ConflictException('Cannot delete tasks in an archived project');
     const deleted = await this.tasksRepository.delete(orgId, taskId);
-
-    if (!deleted) {
-      throw new NotFoundException('Task not found');
-    }
+    if (!deleted) throw new NotFoundException('Task not found');
   }
 }
