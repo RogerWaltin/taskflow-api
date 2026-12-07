@@ -18,7 +18,7 @@ export class TaskFeedQueryDto {
   @IsInt()
   @Min(1)
   @Max(500)
-  limit?: number;
+  limit!: number;
 
   @IsOptional()
   @IsString()
