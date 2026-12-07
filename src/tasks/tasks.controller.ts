@@ -35,7 +35,7 @@ export class TasksController {
       status,
       assigneeId: query.assigneeId,
       limit: query.limit,
-      cursor: typeof query.cursor === 'string' ? query.cursor : undefined,
+      cursor: query.cursor,
     });
   }
 
