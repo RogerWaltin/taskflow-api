@@ -66,7 +66,7 @@ export class InMemoryTasksRepository extends TasksRepository {
       .filter((task) => task.organizationId === orgId)
       .filter((task) => query.projectId === undefined || task.projectId === query.projectId)
       .filter((task) => query.status === undefined || query.status.includes(task.status))
-      .filter((task) => query.assigneeId === undefined || task.assigneeId === task.assigneeId)
+      .filter((task) => query.assigneeId === undefined || task.assigneeId === query.assigneeId)
       .filter((task) => cursorTime === undefined || Date.parse(task.createdAt) < cursorTime ||
         (Date.parse(task.createdAt) === cursorTime && task.id < (query.cursor?.id ?? '')))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
