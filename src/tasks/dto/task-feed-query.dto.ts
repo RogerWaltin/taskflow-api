@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { Allow, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { Allow, IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
 
 export class TaskFeedQueryDto {
   @IsOptional()
@@ -17,7 +17,6 @@ export class TaskFeedQueryDto {
   @Transform(({ value }) => (typeof value === 'string' ? Number(value) : value))
   @IsInt()
   @Min(1)
-  @Max(500)
   limit!: number;
 
   @IsOptional()
