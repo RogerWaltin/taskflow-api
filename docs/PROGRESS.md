@@ -485,15 +485,18 @@ Implement the organization-wide `GET /api/v1/tasks` feed using keyset pagination
 
 ### Implemented
 
-- Added a query DTO for limit, cursor, project, status and assignee inputs.
-- Added strict cursor decoding/encoding. Malformed payloads, invalid timestamps and non-UUID task IDs return HTTP 400.
+- Added a query DTO for limit, cursor, project, status and assignee inputs. The configured `MAX_PAGE_SIZE` is the single endpoint limit ceiling.
+- Added strict cursor decoding/encoding. Cursor timestamps preserve PostgreSQL's six-digit microsecond precision; malformed payloads, unsupported timestamp precision and non-UUID task IDs return HTTP 400.
+- The PostgreSQL repository selects the cursor timestamp as formatted UTC text instead of relying on JavaScript `Date`, preventing precision loss at page boundaries. The in-memory repository returns the same repository-record shape and resolves project metadata through its in-memory project repository; assignee names remain `null` when the test double has no user metadata.
+- Removed the DTO's hard-coded `@Max(500)`. `PaginationOptionsPipe` now provides the endpoint's single maximum through `MAX_PAGE_SIZE`, which environment validation caps at 500.
 - Added a repository feed contract and PostgreSQL implementation. It joins project and assignee data in the page query, applies tenant and optional filters, uses the composite cursor predicate, orders by both cursor columns descending, and fetches one extra row to determine `hasMore`.
 - Added the `GET /tasks` controller route and service orchestration. The service decodes the cursor, trims the extra row, and generates the next cursor from the final returned item.
 - Updated the in-memory repository contract implementation for the new method. Its feed uses in-memory filtering and ordering; because that test double does not own project/user data, its related project/assignee values are placeholders and it is not evidence for the production join behavior.
 
 ### Verification and outstanding evidence
 
-- No tests, linting, type-checking, formatting checks, build, or database verification were run in this session, as requested. Do not treat this checkpoint as tested.
+- Added cursor unit tests for millisecond and microsecond timestamp round-trips and malformed values. Extended the PostgreSQL API suite with a microsecond-boundary pagination test, project/status/assignee filter coverage, and a page-size ceiling assertion.
+- No tests, linting, type-checking, formatting checks, build, or database verification were run during this remote update. The new PostgreSQL tests still require the opt-in test database. Do not treat this checkpoint as verified until local checks are run.
 - AC3.7 is implemented but not demonstrated. The 45-task 20/20/5 cursor walk and garbage-cursor HTTP 400 still need local execution.
 - Organization isolation is enforced in the repository query, but a live cross-organization HTTP test has not been run for this new endpoint.
 - Bulk creation, N+1 statement-count evidence, EXPLAIN/index evidence, and the remaining Phase 3 acceptance criteria are outside this checkpoint.
