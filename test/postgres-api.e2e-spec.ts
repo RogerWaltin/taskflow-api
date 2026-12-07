@@ -380,6 +380,12 @@ describe.skipIf(!safeTestDatabase)(
         .get('/api/v1/tasks?limit=20&cursor=not-a-valid-cursor')
         .set('X-Org-Id', orgA)
         .expect(400);
+
+      // MAX_PAGE_SIZE is the single configured source of truth (capped at 500 by env validation).
+      await api()
+        .get('/api/v1/tasks?limit=501')
+        .set('X-Org-Id', orgA)
+        .expect(400);
     });
 
     it('preserves microsecond timestamp ordering across cursor boundaries', async () => {
