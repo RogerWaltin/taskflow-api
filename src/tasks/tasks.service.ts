@@ -77,15 +77,16 @@ export class TasksService {
     };
     const fetched = await this.tasksRepository.findFeed(orgId, query);
     const hasMore = fetched.length > filters.limit;
-    const data = hasMore ? fetched.slice(0, filters.limit) : fetched;
-    const last = data.at(-1);
+    const page = hasMore ? fetched.slice(0, filters.limit) : fetched;
+    const data = page.map((record) => record.item);
+    const last = page.at(-1);
     return {
       data,
       meta: {
         limit: filters.limit,
         hasMore,
         nextCursor: hasMore && last
-          ? encodeTaskCursor({ createdAt: last.createdAt, id: last.id })
+          ? encodeTaskCursor(last.cursor)
           : null,
       },
     };
