@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { Allow, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { Allow, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 
 export class TaskFeedQueryDto {
   @IsOptional()
@@ -21,6 +21,6 @@ export class TaskFeedQueryDto {
   limit = 20;
 
   @IsOptional()
-  @Allow()
-  cursor?: unknown;
+  @IsString()
+  cursor?: string;
 }
