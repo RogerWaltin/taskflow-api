@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
 import { TaskEntity } from '../../database/entities/task.entity.js';
 import type { PaginatedResult } from '../../common/pagination.js';
@@ -41,13 +42,13 @@ function toTask(entity: TaskEntity): Task {
 export class PostgresTasksRepository extends TasksRepository {
   constructor(
     @InjectDataSource()
-    private readonly dataSource: DataSource,
+    private readonly source: DataSource | EntityManager,
   ) {
     super();
   }
 
   private get repository() {
-    return this.dataSource.getRepository(TaskEntity);
+    return this.source.getRepository(TaskEntity);
   }
 
   async create(

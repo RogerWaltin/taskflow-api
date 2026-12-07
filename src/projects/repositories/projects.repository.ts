@@ -11,6 +11,15 @@ export abstract class ProjectsRepository {
 
   abstract findById(orgId: string, id: string): Promise<Project | null>;
 
+  /**
+   * Loads a project while locking its row until the surrounding transaction
+   * ends. Callers must run this inside a transaction.
+   */
+  abstract findByIdForUpdate(
+    orgId: string,
+    id: string,
+  ): Promise<Project | null>;
+
   abstract list(
     orgId: string,
     query: ProjectListQuery,

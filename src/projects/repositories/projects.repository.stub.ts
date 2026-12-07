@@ -16,6 +16,13 @@ export class ProjectsRepositoryStub extends ProjectsRepository {
     return null;
   }
 
+  async findByIdForUpdate(
+    _orgId: string,
+    _id: string,
+  ): Promise<Project | null> {
+    return null;
+  }
+
   async list(
     _orgId: string,
     _query: ProjectListQuery,

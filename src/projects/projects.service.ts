@@ -1,9 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 
 import { toPaginatedResponse } from '../common/pagination.js';
+import { UnitOfWork } from '../database/unit-of-work.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
 import { toProjectResponse } from './projects.mapper.js';
-import { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
 
 import type { ProjectResponseDto } from './dto/project-response.dto.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
@@ -20,8 +20,8 @@ export class ProjectsService {
   constructor(
     @Inject(ProjectsRepository)
     private readonly projectsRepository: ProjectsRepository,
-    @Inject(TasksRepository)
-    private readonly tasksRepository: TasksRepository,
+    @Inject(UnitOfWork)
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async fetchProjects(
@@ -54,16 +54,6 @@ export class ProjectsService {
     return this.projectsRepository.findById(orgId, id);
   }
 
-  async updateTaskNumber(
-    orgId: string,
-    projectId: string,
-    nextTaskNumber: number,
-  ): Promise<Project | null> {
-    return this.projectsRepository.update(orgId, projectId, {
-      nextTaskNumber,
-    });
-  }
-
   async createProject(
     orgId: string,
     data: NewProject,
@@ -87,14 +77,24 @@ export class ProjectsService {
   }
 
   async deleteProject(orgId: string, id: string): Promise<boolean> {
-    const project = await this.projectsRepository.findById(orgId, id);
+    return this.unitOfWork.run(async ({ projects, tasks }) => {
+      // Lock the project row so task creation cannot read the project between
+      // the task cleanup and the project deletion.
+      const project = await projects.findByIdForUpdate(orgId, id);
 
-    if (!project) {
-      throw new NotFoundException('Project not found');
-    }
+      if (!project) {
+        throw new NotFoundException('Project not found');
+      }
 
-    await this.tasksRepository.deleteByProject(orgId, id);
+      await tasks.deleteByProject(orgId, id);
 
-    return this.projectsRepository.delete(orgId, id);
+      const deleted = await projects.delete(orgId, id);
+
+      if (!deleted) {
+        throw new NotFoundException('Project not found');
+      }
+
+      return true;
+    });
   }
 }
