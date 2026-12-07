@@ -19,9 +19,9 @@ export function decodeTaskCursor(value: unknown): TaskCursor | undefined {
       !('createdAt' in parsed) || !('id' in parsed) ||
       typeof parsed.createdAt !== 'string' || typeof parsed.id !== 'string' ||
       !UUID_V4.test(parsed.id) ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(parsed.createdAt) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(?:\d{3}|\d{6})Z$/.test(parsed.createdAt) ||
       Number.isNaN(Date.parse(parsed.createdAt)) ||
-      new Date(parsed.createdAt).toISOString() !== parsed.createdAt
+      new Date(parsed.createdAt).toISOString().slice(0, 23) !== parsed.createdAt.slice(0, 23)
     ) throw new Error('Invalid cursor payload');
     return { createdAt: parsed.createdAt, id: parsed.id };
   } catch {
