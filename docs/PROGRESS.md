@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-07
 
 ## Current position
 
 - **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 checkpoint 1 — transactional task creation and project deletion (a tutoring subdivision, not an official curriculum lab).
-- **Current status:** Labs 1–3 and the first Phase 3 checkpoint are implemented and tested. Task creation now runs in one PostgreSQL transaction: it locks the project row, reads the task counter, inserts the task, and increments the counter, so concurrent creates cannot allocate the same number and a failure rolls back the whole operation. Project deletion also runs in one transaction with the same project lock, so task creation cannot race the delete. The previous compensating `delete` call after a counter failure has been removed because the database now performs a real rollback. Keyset pagination, bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding, and Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** The learner reviews the transaction boundary, row locking, rollback behavior, and the new concurrency/rollback tests.
-- **Next action:** The learner reviews checkpoint 1, then explicitly authorizes the next working unit (keyset/cursor pagination). TypeORM mentor approval required by the curriculum is still not documented.
+- **Current working unit:** Phase 3 keyset/cursor pagination checkpoint (tutoring subdivision for AC3.7).
+- **Current status:** Labs 1–3 and the transaction checkpoint are implemented and tested. The keyset pagination implementation has now been written on a feature branch; local verification has not been performed in this session. Bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding. Phase 3 acceptance criteria are not yet demonstrated.
+- **Current focus:** The learner reviews the keyset pagination implementation and runs local verification with OpenCode.
+- **Next action:** Review and locally verify the keyset pagination branch. TypeORM mentor approval required by the curriculum is still not documented.
 
 ## Status definitions
 
@@ -476,6 +476,31 @@ Verified on 2026-12-04 against an isolated temporary PostgreSQL 18.3 cluster on 
 ### Next action
 
 The learner reviews the transaction boundary, repository locking, rollback behavior, and the new tests. Do not start the next working unit (keyset/cursor pagination) until the learner explicitly authorizes it.
+
+## Checkpoint — Phase 3 keyset/cursor pagination (AC3.7 implementation)
+
+### Scope
+
+Implement the organization-wide `GET /api/v1/tasks` feed using keyset pagination. The agreed query supports `limit`, `cursor`, and optional `projectId`, `status` (CSV), and `assigneeId` filters. Ordering is `createdAt DESC, id DESC`. The cursor is Base64URL-encoded JSON containing both `createdAt` and `id`. Every query remains scoped to the supplied organization. The response has `data` and `meta: { limit, hasMore, nextCursor }`, without a total count.
+
+### Implemented
+
+- Added a query DTO for limit, cursor, project, status and assignee inputs.
+- Added strict cursor decoding/encoding. Malformed payloads, invalid timestamps and non-UUID task IDs return HTTP 400.
+- Added a repository feed contract and PostgreSQL implementation. It joins project and assignee data in the page query, applies tenant and optional filters, uses the composite cursor predicate, orders by both cursor columns descending, and fetches one extra row to determine `hasMore`.
+- Added the `GET /tasks` controller route and service orchestration. The service decodes the cursor, trims the extra row, and generates the next cursor from the final returned item.
+- Updated the in-memory repository contract implementation for the new method. Its feed uses in-memory filtering and ordering; because that test double does not own project/user data, its related project/assignee values are placeholders and it is not evidence for the production join behavior.
+
+### Verification and outstanding evidence
+
+- No tests, linting, type-checking, formatting checks, build, or database verification were run in this session, as requested. Do not treat this checkpoint as tested.
+- AC3.7 is implemented but not demonstrated. The 45-task 20/20/5 cursor walk and garbage-cursor HTTP 400 still need local execution.
+- Organization isolation is enforced in the repository query, but a live cross-organization HTTP test has not been run for this new endpoint.
+- Bulk creation, N+1 statement-count evidence, EXPLAIN/index evidence, and the remaining Phase 3 acceptance criteria are outside this checkpoint.
+
+### Next action
+
+Pull this branch locally, inspect the implementation, then use OpenCode for local verification. Bring any failures or review findings back for correction on this same branch.
 
 ## Update protocol
 
