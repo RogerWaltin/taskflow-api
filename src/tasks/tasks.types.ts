@@ -71,6 +71,11 @@ export interface TaskFeedQuery {
   cursor?: TaskCursor;
 }
 
+export interface TaskFeedRecord {
+  item: TaskFeedItem;
+  cursor: TaskCursor;
+}
+
 export interface TaskFeedItem {
   id: string;
   key: string;
