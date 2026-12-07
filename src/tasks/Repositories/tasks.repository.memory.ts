@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { paginateItems } from '../../common/pagination.js';
 import type { PaginatedResult } from '../../common/pagination.js';
 import { TasksRepository } from './tasks.repository.js';
-import type { NewTask, Task, TaskFeedItem, TaskFeedQuery, TaskListQuery, TaskPatch, TaskPriority } from '../tasks.types.js';
+import type { NewTask, Task, TaskFeedItem, TaskFeedQuery, TaskFeedRecord, TaskListQuery, TaskPatch, TaskPriority } from '../tasks.types.js';
 import { TASK_DEFAULT_SORT } from '../tasks.types.js';
 
 const PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
@@ -60,7 +60,7 @@ export class InMemoryTasksRepository extends TasksRepository {
     return paginateItems(matching, query);
   }
 
-  async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedItem[]> {
+  async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedRecord[]> {
     const cursorTime = query.cursor ? Date.parse(query.cursor.createdAt) : undefined;
     return [...this.tasks.values()]
       .filter((task) => task.organizationId === orgId)
@@ -71,13 +71,16 @@ export class InMemoryTasksRepository extends TasksRepository {
         (Date.parse(task.createdAt) === cursorTime && task.id < (query.cursor?.id ?? '')))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
       .slice(0, query.limit + 1)
-      .map((task) => ({
-        id: task.id, key: `${task.projectId}-${task.number}`, title: task.title,
-        status: task.status, priority: task.priority, dueDate: task.dueDate,
-        createdAt: task.createdAt,
-        project: { id: task.projectId, key: task.projectId, name: '' },
-        assignee: null,
-      }));
+      .map((task) => {
+        const item: TaskFeedItem = {
+          id: task.id, key: `${task.projectId}-${task.number}`, title: task.title,
+          status: task.status, priority: task.priority, dueDate: task.dueDate,
+          createdAt: task.createdAt,
+          project: { id: task.projectId, key: task.projectId, name: '' },
+          assignee: task.assigneeId ? { id: task.assigneeId, name: '' } : null,
+        };
+        return { item, cursor: { createdAt: task.createdAt, id: task.id } };
+      });
   }
 
   async update(orgId: string, taskId: string, data: TaskPatch): Promise<Task | null> {
