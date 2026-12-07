@@ -21,6 +21,6 @@ export class TaskFeedQueryDto {
   limit = 20;
 
   @IsOptional()
-  @IsInt()
-  cursor?: string;
+  @Allow()
+  cursor?: unknown;
 }
