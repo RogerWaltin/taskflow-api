@@ -17,8 +17,8 @@ export class TaskFeedQueryDto {
   @Transform(({ value }) => (typeof value === 'string' ? Number(value) : value))
   @IsInt()
   @Min(1)
-  @Max(100)
-  limit = 20;
+  @Max(500)
+  limit?: number;
 
   @IsOptional()
   @IsString()
