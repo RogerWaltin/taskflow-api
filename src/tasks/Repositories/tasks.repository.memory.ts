@@ -5,6 +5,7 @@ import type { PaginatedResult } from '../../common/pagination.js';
 import { TasksRepository } from './tasks.repository.js';
 import type { NewTask, Task, TaskFeedItem, TaskFeedQuery, TaskFeedRecord, TaskListQuery, TaskPatch, TaskPriority } from '../tasks.types.js';
 import { TASK_DEFAULT_SORT } from '../tasks.types.js';
+import type { ProjectsRepository } from '../../projects/repositories/projects.repository.js';
 
 const PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
@@ -30,6 +31,10 @@ function compareTasks(a: Task, b: Task, sort: NonNullable<TaskListQuery['sort']>
 
 @Injectable()
 export class InMemoryTasksRepository extends TasksRepository {
+  constructor(private readonly projects?: ProjectsRepository) {
+    super();
+  }
+
   private readonly tasks = new Map<string, Task>();
 
   async create(orgId: string, projectId: string, taskNumber: number, data: NewTask): Promise<Task> {
@@ -62,7 +67,7 @@ export class InMemoryTasksRepository extends TasksRepository {
 
   async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedRecord[]> {
     const cursorTime = query.cursor ? Date.parse(query.cursor.createdAt) : undefined;
-    return [...this.tasks.values()]
+    const records = [...this.tasks.values()]
       .filter((task) => task.organizationId === orgId)
       .filter((task) => query.projectId === undefined || task.projectId === query.projectId)
       .filter((task) => query.status === undefined || query.status.includes(task.status))
@@ -71,16 +76,28 @@ export class InMemoryTasksRepository extends TasksRepository {
         (Date.parse(task.createdAt) === cursorTime && task.id < (query.cursor?.id ?? '')))
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
       .slice(0, query.limit + 1)
-      .map((task) => {
+      .map(async (task) => {
+        const project = await this.projects?.findById(orgId, task.projectId);
         const item: TaskFeedItem = {
-          id: task.id, key: `${task.projectId}-${task.number}`, title: task.title,
-          status: task.status, priority: task.priority, dueDate: task.dueDate,
+          id: task.id,
+          key: project ? `${project.key}-${task.number}` : null,
+          title: task.title,
+          status: task.status,
+          priority: task.priority,
+          dueDate: task.dueDate,
           createdAt: task.createdAt,
-          project: { id: task.projectId, key: task.projectId, name: '' },
-          assignee: task.assigneeId ? { id: task.assigneeId, name: '' } : null,
+          project: {
+            id: task.projectId,
+            key: project?.key ?? null,
+            name: project?.name ?? null,
+          },
+          // The in-memory test double has no user repository. Preserve the
+          // assignee identity without inventing a display name.
+          assignee: task.assigneeId ? { id: task.assigneeId, name: null } : null,
         };
         return { item, cursor: { createdAt: task.createdAt, id: task.id } };
       });
+    return Promise.all(records);
   }
 
   async update(orgId: string, taskId: string, data: TaskPatch): Promise<Task | null> {
