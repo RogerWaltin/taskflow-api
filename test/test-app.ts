@@ -21,7 +21,7 @@ export function createTestModuleBuilder() {
   // services. Nest would otherwise instantiate the test unit of work inside
   // UnitOfWorkModule, where the feature repository providers are not visible.
   const projects = new InMemoryProjectsRepository();
-  const tasks = new InMemoryTasksRepository();
+  const tasks = new InMemoryTasksRepository(projects);
   const unitOfWork = new InMemoryUnitOfWork(projects, tasks);
 
   return Test.createTestingModule({
