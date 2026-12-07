@@ -78,12 +78,12 @@ export interface TaskFeedRecord {
 
 export interface TaskFeedItem {
   id: string;
-  key: string;
+  key: string | null;
   title: string;
   status: TaskStatus;
   priority: TaskPriority | null;
   dueDate: string | null;
   createdAt: string;
-  project: { id: string; key: string; name: string };
-  assignee: { id: string; name: string } | null;
+  project: { id: string; key: string | null; name: string | null };
+  assignee: { id: string; name: string | null } | null;
 }
