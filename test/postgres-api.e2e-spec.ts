@@ -353,6 +353,50 @@ describe.skipIf(!safeTestDatabase)(
       expect(rows[0]?.count).toBe(0);
     });
 
+    it('walks the organization-wide task feed without gaps or duplicates', async () => {
+      const project = await createProject();
+      for (let index = 0; index < 45; index += 1) {
+        await createTask(project.id, { title: `Feed task ${index + 1}` });
+      }
+
+      const pages: Record<string, unknown>[][] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 3; page += 1) {
+        const response = await api()
+          .get(`/api/v1/tasks?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+          .set('X-Org-Id', orgA)
+          .expect(200);
+        pages.push(response.body.data as Record<string, unknown>[]);
+        cursor = response.body.meta.nextCursor as string | null;
+        expect(response.body.meta.hasMore).toBe(page < 2);
+      }
+
+      expect(pages.map((page) => page.length)).toEqual([20, 20, 5]);
+      const ids = pages.flat().map((task) => task.id);
+      expect(new Set(ids).size).toBe(45);
+      expect(cursor).toBeNull();
+
+      await api()
+        .get('/api/v1/tasks?limit=20&cursor=not-a-valid-cursor')
+        .set('X-Org-Id', orgA)
+        .expect(400);
+    });
+
+    it('keeps the task feed scoped to the requesting organization', async () => {
+      const projectA = await createProject(orgA, 'AA', 'Organization A');
+      const projectB = await createProject(orgB, 'BB', 'Organization B');
+      await createTask(projectA.id, { title: 'Private A task' }, orgA);
+      await createTask(projectB.id, { title: 'Private B task' }, orgB);
+
+      const response = await api()
+        .get('/api/v1/tasks')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+
+      expect(response.body.data).toHaveLength(1);
+      expect(response.body.data[0].title).toBe('Private A task');
+    });
+
     it('rejects task changes in an archived project', async () => {
       const project = await createProject();
       const task = await createTask(project.id);
