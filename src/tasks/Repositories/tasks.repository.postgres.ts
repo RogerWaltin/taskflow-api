@@ -9,6 +9,7 @@ import type {
   NewTask,
   Task,
   TaskFeedItem,
+  TaskFeedRecord,
   TaskFeedQuery,
   TaskListQuery,
   TaskPatch,
@@ -88,7 +89,7 @@ export class PostgresTasksRepository extends TasksRepository {
     return { items: entities.map(toTask), total };
   }
 
-  async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedItem[]> {
+  async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedRecord[]> {
     const builder = this.repository.createQueryBuilder('task')
       .innerJoinAndSelect('task.project', 'project')
       .leftJoinAndSelect('task.assignee', 'assignee')
@@ -104,23 +105,39 @@ export class PostgresTasksRepository extends TasksRepository {
       );
     }
 
-    const entities = await builder
+    // Keep the cursor timestamp as PostgreSQL text so its six-digit fractional
+    // precision is not lost when TypeORM hydrates createdAt into a JS Date.
+    builder.addSelect(
+      `to_char(task.createdAt AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      'cursor_created_at',
+    );
+
+    const { entities, raw } = await builder
       .orderBy('task.createdAt', 'DESC')
       .addOrderBy('task.id', 'DESC')
       .take(query.limit + 1)
-      .getMany();
+      .getRawAndEntities();
 
-    return entities.map((entity) => ({
-      id: entity.id,
-      key: `${entity.project.key}-${entity.number}`,
-      title: entity.title,
-      status: entity.status,
-      priority: entity.priority,
-      dueDate: entity.dueDate ? entity.dueDate.toISOString() : null,
-      createdAt: entity.createdAt.toISOString(),
-      project: { id: entity.project.id, key: entity.project.key, name: entity.project.name },
-      assignee: entity.assignee ? { id: entity.assignee.id, name: entity.assignee.name } : null,
-    }));
+    return entities.map((entity, index) => {
+      const cursorCreatedAt = raw[index]?.cursor_created_at;
+      if (typeof cursorCreatedAt !== 'string') {
+        throw new Error('PostgreSQL did not return the precise task cursor timestamp');
+      }
+
+      const item: TaskFeedItem = {
+        id: entity.id,
+        key: `${entity.project.key}-${entity.number}`,
+        title: entity.title,
+        status: entity.status,
+        priority: entity.priority,
+        dueDate: entity.dueDate ? entity.dueDate.toISOString() : null,
+        createdAt: entity.createdAt.toISOString(),
+        project: { id: entity.project.id, key: entity.project.key, name: entity.project.name },
+        assignee: entity.assignee ? { id: entity.assignee.id, name: entity.assignee.name } : null,
+      };
+
+      return { item, cursor: { createdAt: cursorCreatedAt, id: entity.id } };
+    });
   }
 
   async update(orgId: string, taskId: string, data: TaskPatch): Promise<Task | null> {
