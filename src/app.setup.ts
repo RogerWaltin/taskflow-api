@@ -1,9 +1,25 @@
 import {
+  HttpException,
+  HttpStatus,
   INestApplication,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
 import { json } from 'express';
+import type { ValidationError } from 'class-validator';
+
+function flattenValidationErrors(
+  errors: ValidationError[],
+  parent = '',
+): string[] {
+  return errors.flatMap((error) => {
+    const property = parent ? `${parent}.${error.property}` : error.property;
+    const own = Object.values(error.constraints ?? {}).map(
+      (message) => `${property} ${message}`,
+    );
+    return [...own, ...flattenValidationErrors(error.children ?? [], property)];
+  });
+}
 
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -42,6 +58,23 @@ export function configureApp(app: INestApplication): void {
       transform: true,
       transformOptions: {
         enableImplicitConversion: false,
+      },
+      exceptionFactory: (errors) => {
+        const messages = flattenValidationErrors(errors);
+        // The Phase 3 bulk endpoint uses 422 for item-level validation so
+        // clients can distinguish a well-formed request with invalid items.
+        const isBulkTaskPayload = errors.some((error) => error.property === 'tasks');
+        const status = isBulkTaskPayload
+          ? HttpStatus.UNPROCESSABLE_ENTITY
+          : HttpStatus.BAD_REQUEST;
+        return new HttpException(
+          {
+            statusCode: status,
+            error: isBulkTaskPayload ? 'Unprocessable Entity' : 'Bad Request',
+            message: messages,
+          },
+          status,
+        );
       },
     }),
   );
