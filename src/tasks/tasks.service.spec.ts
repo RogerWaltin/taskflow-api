@@ -45,6 +45,7 @@ describe('TasksService', () => {
     create: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
     findByProject: ReturnType<typeof vi.fn>;
+    findFeed: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
     deleteByProject: ReturnType<typeof vi.fn>;
@@ -65,6 +66,7 @@ describe('TasksService', () => {
       create: vi.fn(),
       findById: vi.fn(),
       findByProject: vi.fn(),
+      findFeed: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
       deleteByProject: vi.fn(),
@@ -153,6 +155,123 @@ describe('TasksService', () => {
       service.createTask(orgId, projectId, { title: 'A task' }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('returns the first feed page with a next cursor when more rows exist', async () => {
+    repo.findFeed.mockResolvedValue([
+      {
+        item: {
+          id: 'task-2',
+          key: 'PRJ-2',
+          title: 'Second',
+          status: 'TODO',
+          priority: 'MEDIUM',
+          dueDate: null,
+          createdAt: '2026-12-01T12:00:00.000Z',
+          project: { id: 'project-1', key: 'PRJ', name: 'Project' },
+          assignee: null,
+        },
+        cursor: { createdAt: '2026-12-01T12:00:00.000Z', id: 'task-2' },
+      },
+      {
+        item: {
+          id: 'task-1',
+          key: 'PRJ-1',
+          title: 'First',
+          status: 'TODO',
+          priority: 'MEDIUM',
+          dueDate: null,
+          createdAt: '2026-12-01T11:00:00.000Z',
+          project: { id: 'project-1', key: 'PRJ', name: 'Project' },
+          assignee: null,
+        },
+        cursor: { createdAt: '2026-12-01T11:00:00.000Z', id: 'task-1' },
+      },
+    ] as never);
+
+    const result = await service.getTaskFeed(orgId, { limit: 1 });
+
+    expect(repo.findFeed).toHaveBeenCalledWith(orgId, {
+      projectId: undefined,
+      status: undefined,
+      assigneeId: undefined,
+      limit: 1,
+      cursor: undefined,
+    });
+    expect(result).toEqual({
+      data: [expect.objectContaining({ id: 'task-2' })],
+      meta: {
+        limit: 1,
+        hasMore: true,
+        nextCursor: Buffer.from(
+          JSON.stringify({
+            createdAt: '2026-12-01T12:00:00.000Z',
+            id: 'task-2',
+          }),
+          'utf8',
+        ).toString('base64url'),
+      },
+    });
+  });
+
+  it('decodes a cursor and returns no next cursor on the last feed page', async () => {
+    const cursor = Buffer.from(
+      JSON.stringify({
+        createdAt: '2026-12-01T12:00:00.123456Z',
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      }),
+      'utf8',
+    ).toString('base64url');
+    repo.findFeed.mockResolvedValue([
+      {
+        item: {
+          id: 'task-1',
+          key: 'PRJ-1',
+          title: 'Only',
+          status: 'TODO',
+          priority: 'MEDIUM',
+          dueDate: null,
+          createdAt: '2026-12-01T11:00:00.000Z',
+          project: { id: 'project-1', key: 'PRJ', name: 'Project' },
+          assignee: null,
+        },
+        cursor: { createdAt: '2026-12-01T11:00:00.000Z', id: 'task-1' },
+      },
+    ] as never);
+
+    const result = await service.getTaskFeed(orgId, {
+      projectId: 'project-1',
+      status: ['TODO'],
+      assigneeId: 'user-1',
+      limit: 20,
+      cursor,
+    });
+
+    expect(repo.findFeed).toHaveBeenCalledWith(orgId, {
+      projectId: 'project-1',
+      status: ['TODO'],
+      assigneeId: 'user-1',
+      limit: 20,
+      cursor: {
+        createdAt: '2026-12-01T12:00:00.123456Z',
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      },
+    });
+    expect(result.meta).toEqual({
+      limit: 20,
+      hasMore: false,
+      nextCursor: null,
+    });
+  });
+
+  it('rejects an invalid feed cursor before querying the repository', async () => {
+    await expect(
+      service.getTaskFeed(orgId, { limit: 20, cursor: 'not-a-cursor' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { message: 'Invalid task cursor' },
+    });
+    expect(repo.findFeed).not.toHaveBeenCalled();
   });
 
   it('retrieves a task with its project key', async () => {

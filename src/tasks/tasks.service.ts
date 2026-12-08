@@ -47,18 +47,30 @@ export class TasksService {
     @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async createTask(orgId: string, projectId: string, data: NewTask): Promise<TaskResponseDto> {
+  async createTask(
+    orgId: string,
+    projectId: string,
+    data: NewTask,
+  ): Promise<TaskResponseDto> {
     const taskData: NewTask = {
-      title: data.title, description: data.description, priority: data.priority ?? 'MEDIUM',
-      assigneeId: data.assigneeId, dueDate: data.dueDate,
+      title: data.title,
+      description: data.description,
+      priority: data.priority ?? 'MEDIUM',
+      assigneeId: data.assigneeId,
+      dueDate: data.dueDate,
     };
     return this.unitOfWork.run(async ({ projects, tasks }) => {
       const project = await projects.findByIdForUpdate(orgId, projectId);
       if (!project) throw new NotFoundException('Project not found');
-      if (project.status === 'ARCHIVED') throw new ConflictException('Cannot create tasks in an archived project');
+      if (project.status === 'ARCHIVED')
+        throw new ConflictException(
+          'Cannot create tasks in an archived project',
+        );
       const taskNumber = project.nextTaskNumber;
       const task = await tasks.create(orgId, projectId, taskNumber, taskData);
-      const updatedProject = await projects.update(orgId, projectId, { nextTaskNumber: taskNumber + 1 });
+      const updatedProject = await projects.update(orgId, projectId, {
+        nextTaskNumber: taskNumber + 1,
+      });
       if (!updatedProject) throw new NotFoundException('Project not found');
       return toTaskResponse(task, project.key);
     });
@@ -66,7 +78,13 @@ export class TasksService {
 
   async getTaskFeed(
     orgId: string,
-    filters: { projectId?: string; status?: readonly TaskStatus[]; assigneeId?: string; limit: number; cursor?: string },
+    filters: {
+      projectId?: string;
+      status?: readonly TaskStatus[];
+      assigneeId?: string;
+      limit: number;
+      cursor?: string;
+    },
   ): Promise<TaskFeedResponse> {
     const query: TaskFeedQuery = {
       projectId: filters.projectId,
@@ -85,9 +103,7 @@ export class TasksService {
       meta: {
         limit: filters.limit,
         hasMore,
-        nextCursor: hasMore && last
-          ? encodeTaskCursor(last.cursor)
-          : null,
+        nextCursor: hasMore && last ? encodeTaskCursor(last.cursor) : null,
       },
     };
   }
@@ -95,7 +111,10 @@ export class TasksService {
   async getTask(orgId: string, taskId: string): Promise<TaskResponseDto> {
     const task = await this.tasksRepository.findById(orgId, taskId);
     if (!task) throw new NotFoundException('Task not found');
-    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    const project = await this.projectsService.getProjectForTask(
+      orgId,
+      task.projectId,
+    );
     if (!project) throw new NotFoundException('Task not found');
     return toTaskResponse(task, project.key);
   }
@@ -103,27 +122,51 @@ export class TasksService {
   async getProjectTasks(
     orgId: string,
     projectId: string,
-    filters: TaskFilters & Partial<Pick<TaskListQuery, 'page' | 'limit' | 'sort'>> = {},
+    filters: TaskFilters &
+      Partial<Pick<TaskListQuery, 'page' | 'limit' | 'sort'>> = {},
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
-    const project = await this.projectsService.getProjectForTask(orgId, projectId);
+    const project = await this.projectsService.getProjectForTask(
+      orgId,
+      projectId,
+    );
     if (!project) throw new NotFoundException('Project not found');
     const query: TaskListQuery = {
-      ...filters, page: filters.page ?? 1, limit: filters.limit ?? 20,
+      ...filters,
+      page: filters.page ?? 1,
+      limit: filters.limit ?? 20,
       sort: filters.sort ?? TASK_DEFAULT_SORT,
     };
-    const result = await this.tasksRepository.findByProject(orgId, projectId, query);
+    const result = await this.tasksRepository.findByProject(
+      orgId,
+      projectId,
+      query,
+    );
     const data = result.items.map((task) => toTaskResponse(task, project.key));
     return toPaginatedResponse(data, result.total, query);
   }
 
-  async updateTask(orgId: string, taskId: string, data: TaskPatch): Promise<TaskResponseDto> {
+  async updateTask(
+    orgId: string,
+    taskId: string,
+    data: TaskPatch,
+  ): Promise<TaskResponseDto> {
     const task = await this.tasksRepository.findById(orgId, taskId);
     if (!task) throw new NotFoundException('Task not found');
-    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    const project = await this.projectsService.getProjectForTask(
+      orgId,
+      task.projectId,
+    );
     if (!project) throw new NotFoundException('Task not found');
-    if (project.status === 'ARCHIVED') throw new ConflictException('Cannot modify tasks in an archived project');
-    if (data.status !== undefined && data.status !== task.status && !ALLOWED_TRANSITIONS[task.status].includes(data.status)) {
-      throw new UnprocessableEntityException(`Cannot move task from ${task.status} to ${data.status}`);
+    if (project.status === 'ARCHIVED')
+      throw new ConflictException('Cannot modify tasks in an archived project');
+    if (
+      data.status !== undefined &&
+      data.status !== task.status &&
+      !ALLOWED_TRANSITIONS[task.status].includes(data.status)
+    ) {
+      throw new UnprocessableEntityException(
+        `Cannot move task from ${task.status} to ${data.status}`,
+      );
     }
     const patch: TaskPatch = {};
     if (data.title !== undefined) patch.title = data.title;
@@ -133,7 +176,8 @@ export class TasksService {
     if (data.assigneeId !== undefined) patch.assigneeId = data.assigneeId;
     if (data.dueDate !== undefined) patch.dueDate = data.dueDate;
     const hasChanges = Object.entries(patch).some(
-      ([field, value]) => value !== undefined && value !== task[field as keyof Task],
+      ([field, value]) =>
+        value !== undefined && value !== task[field as keyof Task],
     );
     if (!hasChanges) return toTaskResponse(task, project.key);
     const updatedTask = await this.tasksRepository.update(orgId, taskId, patch);
@@ -144,9 +188,13 @@ export class TasksService {
   async deleteTask(orgId: string, taskId: string): Promise<void> {
     const task = await this.tasksRepository.findById(orgId, taskId);
     if (!task) throw new NotFoundException('Task not found');
-    const project = await this.projectsService.getProjectForTask(orgId, task.projectId);
+    const project = await this.projectsService.getProjectForTask(
+      orgId,
+      task.projectId,
+    );
     if (!project) throw new NotFoundException('Task not found');
-    if (project.status === 'ARCHIVED') throw new ConflictException('Cannot delete tasks in an archived project');
+    if (project.status === 'ARCHIVED')
+      throw new ConflictException('Cannot delete tasks in an archived project');
     const deleted = await this.tasksRepository.delete(orgId, taskId);
     if (!deleted) throw new NotFoundException('Task not found');
   }

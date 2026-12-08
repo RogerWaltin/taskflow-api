@@ -43,7 +43,9 @@ function toTask(entity: TaskEntity): Task {
 
 @Injectable()
 export class PostgresTasksRepository extends TasksRepository {
-  constructor(@InjectDataSource() private readonly source: DataSource | EntityManager) {
+  constructor(
+    @InjectDataSource() private readonly source: DataSource | EntityManager,
+  ) {
     super();
   }
 
@@ -51,53 +53,110 @@ export class PostgresTasksRepository extends TasksRepository {
     return this.source.getRepository(TaskEntity);
   }
 
-  async create(orgId: string, projectId: string, taskNumber: number, data: NewTask): Promise<Task> {
-    const saved = await this.repository.save(this.repository.create({
+  async create(
+    orgId: string,
+    projectId: string,
+    taskNumber: number,
+    data: NewTask,
+  ): Promise<Task> {
+    const saved = await this.repository.save(
+      this.repository.create({
+        organizationId: orgId,
+        projectId,
+        number: taskNumber,
+        title: data.title,
+        description: data.description ?? null,
+        status: 'TODO',
+        priority: data.priority ?? 'MEDIUM',
+        assigneeId: data.assigneeId ?? null,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      }),
+    );
+    const persisted = await this.repository.findOneByOrFail({
+      id: saved.id,
       organizationId: orgId,
-      projectId,
-      number: taskNumber,
-      title: data.title,
-      description: data.description ?? null,
-      status: 'TODO',
-      priority: data.priority ?? 'MEDIUM',
-      assigneeId: data.assigneeId ?? null,
-      dueDate: data.dueDate ? new Date(data.dueDate) : null,
-    }));
-    const persisted = await this.repository.findOneByOrFail({ id: saved.id, organizationId: orgId });
+    });
     return toTask(persisted);
   }
 
   async findById(orgId: string, taskId: string): Promise<Task | null> {
-    const entity = await this.repository.findOneBy({ id: taskId, organizationId: orgId });
+    const entity = await this.repository.findOneBy({
+      id: taskId,
+      organizationId: orgId,
+    });
     return entity ? toTask(entity) : null;
   }
 
-  async findByProject(orgId: string, projectId: string, query: TaskListQuery): Promise<PaginatedResult<Task>> {
-    const builder = this.repository.createQueryBuilder('task')
+  async findByProject(
+    orgId: string,
+    projectId: string,
+    query: TaskListQuery,
+  ): Promise<PaginatedResult<Task>> {
+    const builder = this.repository
+      .createQueryBuilder('task')
       .where('task.organizationId = :orgId', { orgId })
       .andWhere('task.projectId = :projectId', { projectId });
-    if (query.status?.length) builder.andWhere('task.status IN (:...statuses)', { statuses: query.status });
-    if (query.priority?.length) builder.andWhere('task.priority IN (:...priorities)', { priorities: query.priority });
-    if (query.assigneeId !== undefined) builder.andWhere('task.assigneeId = :assigneeId', { assigneeId: query.assigneeId });
-    if (query.unassigned !== undefined) builder.andWhere(query.unassigned ? 'task.assigneeId IS NULL' : 'task.assigneeId IS NOT NULL');
+    if (query.status?.length)
+      builder.andWhere('task.status IN (:...statuses)', {
+        statuses: query.status,
+      });
+    if (query.priority?.length)
+      builder.andWhere('task.priority IN (:...priorities)', {
+        priorities: query.priority,
+      });
+    if (query.assigneeId !== undefined)
+      builder.andWhere('task.assigneeId = :assigneeId', {
+        assigneeId: query.assigneeId,
+      });
+    if (query.unassigned !== undefined)
+      builder.andWhere(
+        query.unassigned
+          ? 'task.assigneeId IS NULL'
+          : 'task.assigneeId IS NOT NULL',
+      );
     for (const term of query.sort ?? TASK_DEFAULT_SORT) {
-      const nulls = term.field === 'dueDate' ? (term.direction === 'asc' ? 'NULLS FIRST' : 'NULLS LAST') : undefined;
-      builder.addOrderBy(TASK_SORT_COLUMNS[term.field], term.direction === 'asc' ? 'ASC' : 'DESC', nulls);
+      const nulls =
+        term.field === 'dueDate'
+          ? term.direction === 'asc'
+            ? 'NULLS FIRST'
+            : 'NULLS LAST'
+          : undefined;
+      builder.addOrderBy(
+        TASK_SORT_COLUMNS[term.field],
+        term.direction === 'asc' ? 'ASC' : 'DESC',
+        nulls,
+      );
     }
     builder.addOrderBy('task.id', 'ASC');
-    const [entities, total] = await builder.skip((query.page - 1) * query.limit).take(query.limit).getManyAndCount();
+    const [entities, total] = await builder
+      .skip((query.page - 1) * query.limit)
+      .take(query.limit)
+      .getManyAndCount();
     return { items: entities.map(toTask), total };
   }
 
-  async findFeed(orgId: string, query: TaskFeedQuery): Promise<TaskFeedRecord[]> {
-    const builder = this.repository.createQueryBuilder('task')
+  async findFeed(
+    orgId: string,
+    query: TaskFeedQuery,
+  ): Promise<TaskFeedRecord[]> {
+    const builder = this.repository
+      .createQueryBuilder('task')
       .innerJoinAndSelect('task.project', 'project')
       .leftJoinAndSelect('task.assignee', 'assignee')
       .where('task.organizationId = :orgId', { orgId });
 
-    if (query.projectId) builder.andWhere('task.projectId = :projectId', { projectId: query.projectId });
-    if (query.status?.length) builder.andWhere('task.status IN (:...statuses)', { statuses: query.status });
-    if (query.assigneeId) builder.andWhere('task.assigneeId = :assigneeId', { assigneeId: query.assigneeId });
+    if (query.projectId)
+      builder.andWhere('task.projectId = :projectId', {
+        projectId: query.projectId,
+      });
+    if (query.status?.length)
+      builder.andWhere('task.status IN (:...statuses)', {
+        statuses: query.status,
+      });
+    if (query.assigneeId)
+      builder.andWhere('task.assigneeId = :assigneeId', {
+        assigneeId: query.assigneeId,
+      });
     if (query.cursor) {
       builder.andWhere(
         '(task.createdAt < :createdAt OR (task.createdAt = :createdAt AND task.id < :id))',
@@ -121,7 +180,9 @@ export class PostgresTasksRepository extends TasksRepository {
     return entities.map((entity, index) => {
       const cursorCreatedAt = raw[index]?.cursor_created_at;
       if (typeof cursorCreatedAt !== 'string') {
-        throw new Error('PostgreSQL did not return the precise task cursor timestamp');
+        throw new Error(
+          'PostgreSQL did not return the precise task cursor timestamp',
+        );
       }
 
       const item: TaskFeedItem = {
@@ -132,30 +193,50 @@ export class PostgresTasksRepository extends TasksRepository {
         priority: entity.priority,
         dueDate: entity.dueDate ? entity.dueDate.toISOString() : null,
         createdAt: entity.createdAt.toISOString(),
-        project: { id: entity.project.id, key: entity.project.key, name: entity.project.name },
-        assignee: entity.assignee ? { id: entity.assignee.id, name: entity.assignee.name } : null,
+        project: {
+          id: entity.project.id,
+          key: entity.project.key,
+          name: entity.project.name,
+        },
+        assignee: entity.assignee
+          ? { id: entity.assignee.id, name: entity.assignee.name }
+          : null,
       };
 
       return { item, cursor: { createdAt: cursorCreatedAt, id: entity.id } };
     });
   }
 
-  async update(orgId: string, taskId: string, data: TaskPatch): Promise<Task | null> {
-    const entity = await this.repository.findOneBy({ id: taskId, organizationId: orgId });
+  async update(
+    orgId: string,
+    taskId: string,
+    data: TaskPatch,
+  ): Promise<Task | null> {
+    const entity = await this.repository.findOneBy({
+      id: taskId,
+      organizationId: orgId,
+    });
     if (!entity) return null;
     if (data.title !== undefined) entity.title = data.title;
     if (data.description !== undefined) entity.description = data.description;
     if (data.status !== undefined) entity.status = data.status;
     if (data.priority !== undefined) entity.priority = data.priority;
     if (data.assigneeId !== undefined) entity.assigneeId = data.assigneeId;
-    if (data.dueDate !== undefined) entity.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+    if (data.dueDate !== undefined)
+      entity.dueDate = data.dueDate ? new Date(data.dueDate) : null;
     await this.repository.save(entity);
-    const persisted = await this.repository.findOneByOrFail({ id: taskId, organizationId: orgId });
+    const persisted = await this.repository.findOneByOrFail({
+      id: taskId,
+      organizationId: orgId,
+    });
     return toTask(persisted);
   }
 
   async delete(orgId: string, taskId: string): Promise<boolean> {
-    const result = await this.repository.delete({ id: taskId, organizationId: orgId });
+    const result = await this.repository.delete({
+      id: taskId,
+      organizationId: orgId,
+    });
     return (result.affected ?? 0) > 0;
   }
 

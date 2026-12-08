@@ -31,7 +31,8 @@ export const TASK_PRIORITIES = {
 } as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[keyof typeof TASK_STATUSES];
-export type TaskPriority = (typeof TASK_PRIORITIES)[keyof typeof TASK_PRIORITIES];
+export type TaskPriority =
+  (typeof TASK_PRIORITIES)[keyof typeof TASK_PRIORITIES];
 
 export interface Task {
   id: string;

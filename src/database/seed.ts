@@ -12,7 +12,11 @@ const STATUSES = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'] as const;
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
 
 function deterministicUuid(value: string): string {
-  const hex = createHash('sha256').update(value).digest('hex').slice(0, 32).split('');
+  const hex = createHash('sha256')
+    .update(value)
+    .digest('hex')
+    .slice(0, 32)
+    .split('');
   hex[12] = '4';
   hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   const raw = hex.join('');
@@ -66,8 +70,14 @@ async function insertBatch(
  */
 export async function seedDatabase(dataSource: DataSource): Promise<void> {
   await dataSource.transaction(async (manager) => {
-    for (let organizationIndex = 1; organizationIndex <= ORGANIZATION_COUNT; organizationIndex += 1) {
-      const organizationId = deterministicUuid(`phase3:organization:${organizationIndex}`);
+    for (
+      let organizationIndex = 1;
+      organizationIndex <= ORGANIZATION_COUNT;
+      organizationIndex += 1
+    ) {
+      const organizationId = deterministicUuid(
+        `phase3:organization:${organizationIndex}`,
+      );
       const organizationName = `TaskFlow Organization ${organizationIndex}`;
       await manager.query(
         `INSERT INTO organizations (id, name)
@@ -77,8 +87,14 @@ export async function seedDatabase(dataSource: DataSource): Promise<void> {
       );
 
       const userIds: string[] = [];
-      for (let userIndex = 1; userIndex <= USERS_PER_ORGANIZATION; userIndex += 1) {
-        const userId = deterministicUuid(`phase3:user:${organizationIndex}:${userIndex}`);
+      for (
+        let userIndex = 1;
+        userIndex <= USERS_PER_ORGANIZATION;
+        userIndex += 1
+      ) {
+        const userId = deterministicUuid(
+          `phase3:user:${organizationIndex}:${userIndex}`,
+        );
         userIds.push(userId);
         await manager.query(
           `INSERT INTO users (id, organization_id, email, name)
@@ -96,8 +112,14 @@ export async function seedDatabase(dataSource: DataSource): Promise<void> {
         );
       }
 
-      for (let projectIndex = 1; projectIndex <= PROJECTS_PER_ORGANIZATION; projectIndex += 1) {
-        const projectId = deterministicUuid(`phase3:project:${organizationIndex}:${projectIndex}`);
+      for (
+        let projectIndex = 1;
+        projectIndex <= PROJECTS_PER_ORGANIZATION;
+        projectIndex += 1
+      ) {
+        const projectId = deterministicUuid(
+          `phase3:project:${organizationIndex}:${projectIndex}`,
+        );
         const projectKey = `P${organizationIndex}${projectIndex}`;
         await manager.query(
           `INSERT INTO projects (
@@ -121,7 +143,11 @@ export async function seedDatabase(dataSource: DataSource): Promise<void> {
           ],
         );
 
-        for (let offset = 0; offset < TASKS_PER_PROJECT; offset += TASK_BATCH_SIZE) {
+        for (
+          let offset = 0;
+          offset < TASKS_PER_PROJECT;
+          offset += TASK_BATCH_SIZE
+        ) {
           const batch: unknown[][] = [];
           const end = Math.min(offset + TASK_BATCH_SIZE, TASKS_PER_PROJECT);
           for (let taskIndex = offset + 1; taskIndex <= end; taskIndex += 1) {
@@ -129,7 +155,7 @@ export async function seedDatabase(dataSource: DataSource): Promise<void> {
               `phase3:task:${organizationIndex}:${projectIndex}:${taskIndex}`,
             );
             const createdAt = new Date(
-              Date.UTC(2025, 0, 1) + (taskIndex * 1000) + (projectIndex * 10_000),
+              Date.UTC(2025, 0, 1) + taskIndex * 1000 + projectIndex * 10_000,
             ).toISOString();
             batch.push([
               taskId,
@@ -158,7 +184,9 @@ async function runSeed(): Promise<void> {
   await AppDataSource.initialize();
   try {
     await seedDatabase(AppDataSource);
-    process.stdout.write('Phase 3 seed applied: 5 organizations, 50 users, 20 projects, 100,000 tasks.\n');
+    process.stdout.write(
+      'Phase 3 seed applied: 5 organizations, 50 users, 20 projects, 100,000 tasks.\n',
+    );
   } finally {
     await AppDataSource.destroy();
   }
@@ -167,7 +195,8 @@ async function runSeed(): Promise<void> {
 const invokedPath = process.argv[1];
 if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
   runSeed().catch((error: unknown) => {
-    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    const message =
+      error instanceof Error ? (error.stack ?? error.message) : String(error);
     process.stderr.write(`${message}\n`);
     process.exitCode = 1;
   });

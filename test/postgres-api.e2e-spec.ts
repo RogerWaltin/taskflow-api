@@ -363,7 +363,9 @@ describe.skipIf(!safeTestDatabase)(
       let cursor: string | null = null;
       for (let page = 0; page < 3; page += 1) {
         const response = await api()
-          .get(`/api/v1/tasks?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+          .get(
+            `/api/v1/tasks?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          )
           .set('X-Org-Id', orgA)
           .expect(200);
         pages.push(response.body.data as Record<string, unknown>[]);
@@ -390,9 +392,15 @@ describe.skipIf(!safeTestDatabase)(
 
     it('preserves microsecond timestamp ordering across cursor boundaries', async () => {
       const project = await createProject();
-      const older = await createTask(project.id, { title: 'Older microsecond task' });
-      const middle = await createTask(project.id, { title: 'Middle microsecond task' });
-      const newer = await createTask(project.id, { title: 'Newer microsecond task' });
+      const older = await createTask(project.id, {
+        title: 'Older microsecond task',
+      });
+      const middle = await createTask(project.id, {
+        title: 'Middle microsecond task',
+      });
+      const newer = await createTask(project.id, {
+        title: 'Newer microsecond task',
+      });
 
       await dataSource.query(
         'UPDATE tasks SET created_at = $1::timestamptz WHERE id = $2',
@@ -411,7 +419,9 @@ describe.skipIf(!safeTestDatabase)(
       let cursor: string | null = null;
       for (let page = 0; page < 3; page += 1) {
         const response = await api()
-          .get(`/api/v1/tasks?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+          .get(
+            `/api/v1/tasks?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          )
           .set('X-Org-Id', orgA)
           .expect(200);
         titles.push(response.body.data[0].title as string);
@@ -446,21 +456,28 @@ describe.skipIf(!safeTestDatabase)(
         .set('X-Org-Id', orgA)
         .expect(200);
       expect(projectResponse.body.data).toHaveLength(2);
-      expect(projectResponse.body.data.every((task: { project: { id: string } }) =>
-        task.project.id === projectA.id,
-      )).toBe(true);
+      expect(
+        projectResponse.body.data.every(
+          (task: { project: { id: string } }) =>
+            task.project.id === projectA.id,
+        ),
+      ).toBe(true);
 
       const statusResponse = await api()
         .get('/api/v1/tasks?status=IN_PROGRESS')
         .set('X-Org-Id', orgA)
         .expect(200);
-      expect(statusResponse.body.data.map((task: { id: string }) => task.id)).toContain(assignedTask.id);
+      expect(
+        statusResponse.body.data.map((task: { id: string }) => task.id),
+      ).toContain(assignedTask.id);
 
       const assigneeResponse = await api()
         .get(`/api/v1/tasks?assigneeId=${assigneeId}`)
         .set('X-Org-Id', orgA)
         .expect(200);
-      expect(assigneeResponse.body.data.map((task: { id: string }) => task.id)).toEqual([assignedTask.id]);
+      expect(
+        assigneeResponse.body.data.map((task: { id: string }) => task.id),
+      ).toEqual([assignedTask.id]);
     });
 
     it('keeps the task feed scoped to the requesting organization', async () => {

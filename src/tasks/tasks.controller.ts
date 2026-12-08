@@ -1,6 +1,16 @@
 import {
-  Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe,
-  Patch, Post, Query, Res,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -11,8 +21,14 @@ import { ParseCsvEnumPipe } from '../common/pipes/parse-csv-enum.pipe.js';
 import { ParseSortPipe } from '../common/pipes/parse-sort.pipe.js';
 import { TasksService } from './tasks.service.js';
 import {
-  TASK_DEFAULT_SORT, TASK_DEFAULT_SORT_QUERY, TASK_PRIORITIES, TASK_STATUSES,
-  TASK_SORT_FIELDS, type TaskPriority, type TaskStatus, type TaskSort,
+  TASK_DEFAULT_SORT,
+  TASK_DEFAULT_SORT_QUERY,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  TASK_SORT_FIELDS,
+  type TaskPriority,
+  type TaskStatus,
+  type TaskSort,
 } from './tasks.types.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js';
@@ -57,11 +73,17 @@ export class TasksController {
     @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Query(PaginationOptionsPipe) filters: TaskFiltersDto,
     @Query('status', new ParseCsvEnumPipe(TASK_STATUSES)) status?: TaskStatus[],
-    @Query('priority', new ParseCsvEnumPipe(TASK_PRIORITIES)) priority?: TaskPriority[],
+    @Query('priority', new ParseCsvEnumPipe(TASK_PRIORITIES))
+    priority?: TaskPriority[],
     @Query('sort', new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY))
     sort: readonly TaskSort[] = TASK_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
-    return this.tasksService.getProjectTasks(orgId, projectId, { ...filters, status, priority, sort });
+    return this.tasksService.getProjectTasks(orgId, projectId, {
+      ...filters,
+      status,
+      priority,
+      sort,
+    });
   }
 
   @Get('tasks/:taskId')

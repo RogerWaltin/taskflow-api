@@ -13,7 +13,9 @@ const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
  * Committed migrations remain the schema source of truth; synchronize is
  * deliberately disabled so these suites fail if migrations and entities drift.
  */
-export async function createMigratedTestDataSource(url: string): Promise<DataSource> {
+export async function createMigratedTestDataSource(
+  url: string,
+): Promise<DataSource> {
   const dataSource = new DataSource({
     type: 'postgres',
     url,
@@ -64,7 +66,14 @@ export async function insertUser(
   await dataSource.query(
     `INSERT INTO users (id, organization_id, email, name, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6)`,
-    [id, organizationId, `user-${id}@example.com`, name, FIXED_TIMESTAMP, FIXED_TIMESTAMP],
+    [
+      id,
+      organizationId,
+      `user-${id}@example.com`,
+      name,
+      FIXED_TIMESTAMP,
+      FIXED_TIMESTAMP,
+    ],
   );
   return id;
 }

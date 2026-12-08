@@ -732,12 +732,14 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     expect(descending.map((row) => row.number)).toEqual([2, 4, 3, 1]);
   });
 
-  it('allows duplicate project keys within and across organizations', async () => {
+  it('enforces project keys as unique within an organization but reusable across organizations', async () => {
     const orgA = await insertOrganization(dataSource);
     const orgB = await insertOrganization(dataSource);
 
     await expect(insertProject(dataSource, orgA, 'AB')).resolves.toBeTruthy();
-    await expect(insertProject(dataSource, orgA, 'AB')).resolves.toBeTruthy();
+    await expect(insertProject(dataSource, orgA, 'AB')).rejects.toThrow(
+      /projects_organization_id_key_uq/,
+    );
     await expect(insertProject(dataSource, orgB, 'AB')).resolves.toBeTruthy();
   });
 
@@ -884,52 +886,70 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     ]);
   });
 
-  it('applies deterministic seed data repeatedly and restores changed rows', async () => {
-    await seedDatabase(dataSource);
-    const firstRun = await rowCounts(dataSource);
+  it(
+    'applies deterministic seed data repeatedly and restores changed rows',
+    async () => {
+      await seedDatabase(dataSource);
+      const firstRun = await rowCounts(dataSource);
 
-    expect(firstRun).toEqual({
-      organizations: '2',
-      projects: '3',
-      tasks: '4',
-      users: '3',
-    });
+      expect(firstRun).toEqual({
+        organizations: '5',
+        projects: '20',
+        tasks: '100000',
+        users: '50',
+      });
 
-    const seededTasks = await dataSource.query<
-      { priority: string | null; number: number }[]
-    >(`
-      SELECT priority, number
-      FROM tasks
-      ORDER BY organization_id, project_id, number
-    `);
-    expect(seededTasks.map((task) => task.priority)).toEqual([
-      'HIGH',
-      'MEDIUM',
-      'URGENT',
-      'LOW',
-    ]);
+      const [taskSample] = await dataSource.query<
+        {
+          id: string;
+          project_id: string;
+          number: number;
+          priority: string | null;
+          title: string;
+        }[]
+      >(`
+        SELECT id, project_id, number, priority, title
+        FROM tasks
+        ORDER BY organization_id, project_id, number
+        LIMIT 1
+      `);
+      const [projectSample] = await dataSource.query<
+        { id: string; name: string; key: string }[]
+      >(
+        `SELECT id, name, "key" FROM projects ORDER BY organization_id, "key" LIMIT 1`,
+      );
 
-    await dataSource.query(
-      `UPDATE projects SET name = 'Changed' WHERE id = $1`,
-      ['33333333-3333-4333-8333-333333333333'],
-    );
-    await dataSource.query(`UPDATE tasks SET priority = 'LOW' WHERE id = $1`, [
-      '88888888-8888-4888-8888-888888888888',
-    ]);
+      expect(taskSample.id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      expect(projectSample.id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
 
-    await seedDatabase(dataSource);
+      await dataSource.query(
+        `UPDATE projects SET name = 'Changed by test' WHERE id = $1`,
+        [projectSample.id],
+      );
+      await dataSource.query(
+        `UPDATE tasks SET priority = 'LOW', title = 'Changed by test' WHERE id = $1`,
+        [taskSample.id],
+      );
 
-    const [project] = await dataSource.query<{ name: string }[]>(
-      'SELECT name FROM projects WHERE id = $1',
-      ['33333333-3333-4333-8333-333333333333'],
-    );
-    const [task] = await dataSource.query<{ priority: string }[]>(
-      'SELECT priority FROM tasks WHERE id = $1',
-      ['88888888-8888-4888-8888-888888888888'],
-    );
+      await seedDatabase(dataSource);
 
-    expect(project.name).toBe('Public Website');
-    expect(task.priority).toBe('URGENT');
-    await expect(rowCounts(dataSource)).resolves.toEqual(firstRun);
-  });
+      const [project] = await dataSource.query<{ name: string }[]>(
+        'SELECT name FROM projects WHERE id = $1',
+        [projectSample.id],
+      );
+      const [task] = await dataSource.query<
+        { priority: string | null; title: string }[]
+      >('SELECT priority, title FROM tasks WHERE id = $1', [taskSample.id]);
+
+      expect(project.name).toBe(projectSample.name);
+      expect(task.priority).toBe(taskSample.priority);
+      expect(task.title).toBe(taskSample.title);
+      await expect(rowCounts(dataSource)).resolves.toEqual(firstRun);
+    },
+    120000,
+  );
 });

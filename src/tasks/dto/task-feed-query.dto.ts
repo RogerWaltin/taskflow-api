@@ -1,5 +1,12 @@
 import { Transform } from 'class-transformer';
-import { Allow, IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  Allow,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class TaskFeedQueryDto {
   @IsOptional()

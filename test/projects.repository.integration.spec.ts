@@ -95,13 +95,15 @@ describe.skipIf(!safeTestDatabase)(
       expect(rows).toEqual([{ name: 'Alpha', status: 'ACTIVE' }]);
     });
 
-    it('allows the same project key within and across organizations', async () => {
+    it('enforces project-key uniqueness within an organization but allows reuse across organizations', async () => {
       const first = await createProject(orgId, 'AB', 'First');
-      const second = await createProject(orgId, 'AB', 'Second');
       const third = await createProject(otherOrgId, 'AB', 'Third');
 
+      await expect(createProject(orgId, 'AB', 'Second')).rejects.toThrow(
+        /projects_organization_id_key_uq/,
+      );
+
       expect(first.key).toBe('AB');
-      expect(second.key).toBe('AB');
       expect(third.key).toBe('AB');
     });
 

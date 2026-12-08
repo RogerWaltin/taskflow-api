@@ -16,16 +16,49 @@ import { ProjectEntity } from './project.entity.js';
 import { UserEntity } from './user.entity.js';
 
 @Entity('tasks')
-@Unique('tasks_organization_id_project_id_number_uq', ['organizationId', 'projectId', 'number'])
-@Index('tasks_organization_id_project_id_created_at_idx', ['organizationId', 'projectId', 'createdAt', 'id'])
-@Index('tasks_organization_id_project_id_status_idx', ['organizationId', 'projectId', 'status', 'number'])
-@Index('tasks_organization_id_project_id_priority_idx', ['organizationId', 'projectId', 'priorityRank', 'number'])
-@Index('tasks_organization_id_assignee_id_idx', ['organizationId', 'projectId', 'assigneeId'], { where: '"assignee_id" IS NOT NULL' })
-@Index('tasks_organization_id_due_date_idx', ['organizationId', 'projectId', 'dueDate'])
+@Unique('tasks_organization_id_project_id_number_uq', [
+  'organizationId',
+  'projectId',
+  'number',
+])
+@Index('tasks_organization_id_project_id_created_at_idx', [
+  'organizationId',
+  'projectId',
+  'createdAt',
+  'id',
+])
+@Index('tasks_organization_id_project_id_status_idx', [
+  'organizationId',
+  'projectId',
+  'status',
+  'number',
+])
+@Index('tasks_organization_id_project_id_priority_idx', [
+  'organizationId',
+  'projectId',
+  'priorityRank',
+  'number',
+])
+@Index(
+  'tasks_organization_id_assignee_id_idx',
+  ['organizationId', 'projectId', 'assigneeId'],
+  { where: '"assignee_id" IS NOT NULL' },
+)
+@Index('tasks_organization_id_due_date_idx', [
+  'organizationId',
+  'projectId',
+  'dueDate',
+])
 @Check('tasks_number_positive', 'number > 0')
 @Check('tasks_title_not_blank', `btrim(title) <> ''`)
-@Check('tasks_status_valid', `status IN ('TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE')`)
-@Check('tasks_priority_valid', `priority IS NULL OR priority IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')`)
+@Check(
+  'tasks_status_valid',
+  `status IN ('TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE')`,
+)
+@Check(
+  'tasks_priority_valid',
+  `priority IS NULL OR priority IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')`,
+)
 export class TaskEntity {
   @PrimaryGeneratedColumn('uuid', { name: 'id' })
   id!: string;
@@ -38,7 +71,11 @@ export class TaskEntity {
 
   @ManyToOne(() => ProjectEntity, { onDelete: 'CASCADE', onUpdate: 'CASCADE' })
   @JoinColumn([
-    { name: 'organization_id', referencedColumnName: 'organizationId', foreignKeyConstraintName: 'tasks_organization_id_project_id_fk' },
+    {
+      name: 'organization_id',
+      referencedColumnName: 'organizationId',
+      foreignKeyConstraintName: 'tasks_organization_id_project_id_fk',
+    },
     { name: 'project_id', referencedColumnName: 'id' },
   ])
   project!: ProjectEntity;
@@ -49,7 +86,12 @@ export class TaskEntity {
   @Column({ name: 'title', type: 'varchar', length: 200 })
   title!: string;
 
-  @Column({ name: 'description', type: 'varchar', length: 10000, nullable: true })
+  @Column({
+    name: 'description',
+    type: 'varchar',
+    length: 10000,
+    nullable: true,
+  })
   description!: string | null;
 
   @Column({ name: 'status', type: 'varchar', length: 16, default: 'TODO' })
@@ -70,9 +112,17 @@ export class TaskEntity {
   @Column({ name: 'assignee_id', type: 'uuid', nullable: true })
   assigneeId!: string | null;
 
-  @ManyToOne(() => UserEntity, { nullable: true, onDelete: 'SET NULL', onUpdate: 'CASCADE' })
+  @ManyToOne(() => UserEntity, {
+    nullable: true,
+    onDelete: 'SET NULL',
+    onUpdate: 'CASCADE',
+  })
   @JoinColumn([
-    { name: 'organization_id', referencedColumnName: 'organizationId', foreignKeyConstraintName: 'tasks_organization_id_assignee_id_fk' },
+    {
+      name: 'organization_id',
+      referencedColumnName: 'organizationId',
+      foreignKeyConstraintName: 'tasks_organization_id_assignee_id_fk',
+    },
     { name: 'assignee_id', referencedColumnName: 'id' },
   ])
   assignee!: UserEntity | null;
