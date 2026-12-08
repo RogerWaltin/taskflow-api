@@ -150,9 +150,10 @@ describe('TasksService', () => {
       { title: 'Second' },
     ]);
     expect(transactionProjects.update).toHaveBeenCalledTimes(1);
-    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
-        nextTaskNumber: 3,
-      },
+    expect(transactionProjects.update).toHaveBeenCalledWith(
+      orgId,
+      projectId,
+      { nextTaskNumber: 3 },
     );
     expect(result.map((item) => item.key)).toEqual(['TF-1', 'TF-2']);
   });
