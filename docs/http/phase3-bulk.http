@@ -13,14 +13,52 @@ Content-Type: application/json
   ]
 }
 
-### Invalid batch (expected 400/422 according to validation stage; no rows persist)
+### AC3.4 rollback drill: item 37 is invalid (expected 422; no rows or numbers consumed)
 POST {{baseUrl}}/api/v1/projects/{{projectId}}/tasks/bulk
 X-Org-Id: {{orgId}}
 Content-Type: application/json
 
 {
   "tasks": [
-    { "title": "Valid item" },
-    { "title": "" }
+    { "title": "Valid item 1" },
+    { "title": "Valid item 2" },
+    { "title": "Valid item 3" },
+    { "title": "Valid item 4" },
+    { "title": "Valid item 5" },
+    { "title": "Valid item 6" },
+    { "title": "Valid item 7" },
+    { "title": "Valid item 8" },
+    { "title": "Valid item 9" },
+    { "title": "Valid item 10" },
+    { "title": "Valid item 11" },
+    { "title": "Valid item 12" },
+    { "title": "Valid item 13" },
+    { "title": "Valid item 14" },
+    { "title": "Valid item 15" },
+    { "title": "Valid item 16" },
+    { "title": "Valid item 17" },
+    { "title": "Valid item 18" },
+    { "title": "Valid item 19" },
+    { "title": "Valid item 20" },
+    { "title": "Valid item 21" },
+    { "title": "Valid item 22" },
+    { "title": "Valid item 23" },
+    { "title": "Valid item 24" },
+    { "title": "Valid item 25" },
+    { "title": "Valid item 26" },
+    { "title": "Valid item 27" },
+    { "title": "Valid item 28" },
+    { "title": "Valid item 29" },
+    { "title": "Valid item 30" },
+    { "title": "Valid item 31" },
+    { "title": "Valid item 32" },
+    { "title": "Valid item 33" },
+    { "title": "Valid item 34" },
+    { "title": "Valid item 35" },
+    { "title": "Valid item 36" },
+    { "title": "" },
+    { "title": "Valid item 38" },
+    { "title": "Valid item 39" },
+    { "title": "Valid item 40" }
   ]
 }
