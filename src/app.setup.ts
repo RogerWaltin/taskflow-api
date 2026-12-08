@@ -63,14 +63,18 @@ export function configureApp(app: INestApplication): void {
         const messages = flattenValidationErrors(errors);
         // The Phase 3 bulk endpoint uses 422 for item-level validation so
         // clients can distinguish a well-formed request with invalid items.
-        const isBulkTaskPayload = errors.some((error) => error.property === 'tasks');
-        const status = isBulkTaskPayload
+        const bulkTasksError = errors.find((error) => error.property === 'tasks');
+        const isBulkItemValidation =
+          bulkTasksError !== undefined &&
+          (bulkTasksError.children?.length ?? 0) > 0 &&
+          Object.keys(bulkTasksError.constraints ?? {}).length === 0;
+        const status = isBulkItemValidation
           ? HttpStatus.UNPROCESSABLE_ENTITY
           : HttpStatus.BAD_REQUEST;
         return new HttpException(
           {
             statusCode: status,
-            error: isBulkTaskPayload ? 'Unprocessable Entity' : 'Bad Request',
+            error: isBulkItemValidation ? 'Unprocessable Entity' : 'Bad Request',
             message: messages,
           },
           status,
