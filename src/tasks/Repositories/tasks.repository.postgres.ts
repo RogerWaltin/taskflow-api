@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
 import { TaskEntity } from '../../database/entities/task.entity.js';
@@ -77,6 +77,49 @@ export class PostgresTasksRepository extends TasksRepository {
       organizationId: orgId,
     });
     return toTask(persisted);
+  }
+
+  async bulkCreate(
+    orgId: string,
+    projectId: string,
+    firstTaskNumber: number,
+    items: readonly NewTask[],
+  ): Promise<Task[]> {
+    if (items.length === 0) return [];
+
+    const entities = items.map((data, index) =>
+      this.repository.create({
+        organizationId: orgId,
+        projectId,
+        number: firstTaskNumber + index,
+        title: data.title,
+        description: data.description ?? null,
+        status: 'TODO',
+        priority: data.priority ?? 'MEDIUM',
+        assigneeId: data.assigneeId ?? null,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      }),
+    );
+
+    // One multi-row INSERT keeps the batch atomic within the service's
+    // UnitOfWork transaction. The follow-up read maps database defaults and
+    // generated values back into domain objects.
+    const inserted = await this.repository
+      .createQueryBuilder()
+      .insert()
+      .into(TaskEntity)
+      .values(entities)
+      .execute();
+    const ids = inserted.identifiers.map((identifier) => identifier.id as string);
+
+    const persisted = await this.repository.find({
+      where: { id: In(ids), organizationId: orgId, projectId },
+      order: { number: 'ASC' },
+    });
+    if (persisted.length !== items.length) {
+      throw new Error('Bulk task insert did not return every inserted task');
+    }
+    return persisted.map(toTask);
   }
 
   async findById(orgId: string, taskId: string): Promise<Task | null> {
