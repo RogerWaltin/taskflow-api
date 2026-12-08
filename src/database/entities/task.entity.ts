@@ -21,6 +21,18 @@ import { UserEntity } from './user.entity.js';
   'projectId',
   'number',
 ])
+@Index('tasks_organization_id_created_at_feed_idx', [
+  'organizationId',
+  'createdAt',
+  'id',
+])
+@Index('tasks_organization_id_project_status_created_at_feed_idx', [
+  'organizationId',
+  'projectId',
+  'status',
+  'createdAt',
+  'id',
+])
 @Index('tasks_organization_id_project_id_created_at_idx', [
   'organizationId',
   'projectId',
