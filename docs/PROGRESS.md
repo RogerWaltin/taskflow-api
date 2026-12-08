@@ -4,7 +4,7 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-07
+Last reviewed: 2026-12-08
 
 ## Current position
 
