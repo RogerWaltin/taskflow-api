@@ -353,6 +353,148 @@ describe.skipIf(!safeTestDatabase)(
       expect(rows[0]?.count).toBe(0);
     });
 
+    it('walks the organization-wide task feed without gaps or duplicates', async () => {
+      const project = await createProject();
+      for (let index = 0; index < 45; index += 1) {
+        await createTask(project.id, { title: `Feed task ${index + 1}` });
+      }
+
+      const pages: Record<string, unknown>[][] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 3; page += 1) {
+        const response = await api()
+          .get(
+            `/api/v1/tasks?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          )
+          .set('X-Org-Id', orgA)
+          .expect(200);
+        pages.push(response.body.data as Record<string, unknown>[]);
+        cursor = response.body.meta.nextCursor as string | null;
+        expect(response.body.meta.hasMore).toBe(page < 2);
+      }
+
+      expect(pages.map((page) => page.length)).toEqual([20, 20, 5]);
+      const ids = pages.flat().map((task) => task.id);
+      expect(new Set(ids).size).toBe(45);
+      expect(cursor).toBeNull();
+
+      await api()
+        .get('/api/v1/tasks?limit=20&cursor=not-a-valid-cursor')
+        .set('X-Org-Id', orgA)
+        .expect(400);
+
+      // MAX_PAGE_SIZE is the single configured source of truth (capped at 500 by env validation).
+      await api()
+        .get('/api/v1/tasks?limit=501')
+        .set('X-Org-Id', orgA)
+        .expect(400);
+    });
+
+    it('preserves microsecond timestamp ordering across cursor boundaries', async () => {
+      const project = await createProject();
+      const older = await createTask(project.id, {
+        title: 'Older microsecond task',
+      });
+      const middle = await createTask(project.id, {
+        title: 'Middle microsecond task',
+      });
+      const newer = await createTask(project.id, {
+        title: 'Newer microsecond task',
+      });
+
+      await dataSource.query(
+        'UPDATE tasks SET created_at = $1::timestamptz WHERE id = $2',
+        ['2026-12-01T12:00:00.123454Z', older.id],
+      );
+      await dataSource.query(
+        'UPDATE tasks SET created_at = $1::timestamptz WHERE id = $2',
+        ['2026-12-01T12:00:00.123455Z', middle.id],
+      );
+      await dataSource.query(
+        'UPDATE tasks SET created_at = $1::timestamptz WHERE id = $2',
+        ['2026-12-01T12:00:00.123456Z', newer.id],
+      );
+
+      const titles: string[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 3; page += 1) {
+        const response = await api()
+          .get(
+            `/api/v1/tasks?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          )
+          .set('X-Org-Id', orgA)
+          .expect(200);
+        titles.push(response.body.data[0].title as string);
+        cursor = response.body.meta.nextCursor as string | null;
+      }
+
+      expect(titles).toEqual([
+        'Newer microsecond task',
+        'Middle microsecond task',
+        'Older microsecond task',
+      ]);
+      expect(cursor).toBeNull();
+    });
+
+    it('applies project, status, and assignee filters to the task feed', async () => {
+      const projectA = await createProject(orgA, 'FA', 'Filter project A');
+      const projectB = await createProject(orgA, 'FB', 'Filter project B');
+      const assignedTask = await createTask(projectA.id, {
+        title: 'Assigned in-progress task',
+        assigneeId,
+      });
+      await api()
+        .patch(`/api/v1/tasks/${assignedTask.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ status: 'IN_PROGRESS' })
+        .expect(200);
+      await createTask(projectA.id, { title: 'Unassigned TODO task' });
+      await createTask(projectB.id, { title: 'Other project TODO task' });
+
+      const projectResponse = await api()
+        .get(`/api/v1/tasks?projectId=${projectA.id}`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(projectResponse.body.data).toHaveLength(2);
+      expect(
+        projectResponse.body.data.every(
+          (task: { project: { id: string } }) =>
+            task.project.id === projectA.id,
+        ),
+      ).toBe(true);
+
+      const statusResponse = await api()
+        .get('/api/v1/tasks?status=IN_PROGRESS')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        statusResponse.body.data.map((task: { id: string }) => task.id),
+      ).toContain(assignedTask.id);
+
+      const assigneeResponse = await api()
+        .get(`/api/v1/tasks?assigneeId=${assigneeId}`)
+        .set('X-Org-Id', orgA)
+        .expect(200);
+      expect(
+        assigneeResponse.body.data.map((task: { id: string }) => task.id),
+      ).toEqual([assignedTask.id]);
+    });
+
+    it('keeps the task feed scoped to the requesting organization', async () => {
+      const projectA = await createProject(orgA, 'AA', 'Organization A');
+      const projectB = await createProject(orgB, 'BB', 'Organization B');
+      await createTask(projectA.id, { title: 'Private A task' }, orgA);
+      await createTask(projectB.id, { title: 'Private B task' }, orgB);
+
+      const response = await api()
+        .get('/api/v1/tasks')
+        .set('X-Org-Id', orgA)
+        .expect(200);
+
+      expect(response.body.data).toHaveLength(1);
+      expect(response.body.data[0].title).toBe('Private A task');
+    });
+
     it('rejects task changes in an archived project', async () => {
       const project = await createProject();
       const task = await createTask(project.id);

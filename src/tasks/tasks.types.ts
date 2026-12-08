@@ -1,5 +1,6 @@
 import type { PaginationOptions } from '../common/pagination.js';
 import type { SortTerm } from '../common/sorting.js';
+import type { TaskCursor } from './task-cursor.js';
 
 export const TASK_SORT_FIELDS = [
   'number',
@@ -30,7 +31,6 @@ export const TASK_PRIORITIES = {
 } as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[keyof typeof TASK_STATUSES];
-
 export type TaskPriority =
   (typeof TASK_PRIORITIES)[keyof typeof TASK_PRIORITIES];
 
@@ -52,9 +52,7 @@ export interface Task {
 export type NewTask = Pick<Task, 'title'> &
   Partial<Pick<Task, 'description' | 'priority' | 'assigneeId' | 'dueDate'>>;
 
-export type TaskPatch = Partial<NewTask> & {
-  status?: TaskStatus;
-};
+export type TaskPatch = Partial<NewTask> & { status?: TaskStatus };
 
 export interface TaskFilters {
   status?: readonly TaskStatus[];
@@ -64,6 +62,29 @@ export interface TaskFilters {
 }
 
 export type TaskListQuery = TaskFilters &
-  PaginationOptions & {
-    sort?: readonly TaskSort[];
-  };
+  PaginationOptions & { sort?: readonly TaskSort[] };
+
+export interface TaskFeedQuery {
+  projectId?: string;
+  status?: readonly TaskStatus[];
+  assigneeId?: string;
+  limit: number;
+  cursor?: TaskCursor;
+}
+
+export interface TaskFeedRecord {
+  item: TaskFeedItem;
+  cursor: TaskCursor;
+}
+
+export interface TaskFeedItem {
+  id: string;
+  key: string | null;
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority | null;
+  dueDate: string | null;
+  createdAt: string;
+  project: { id: string; key: string | null; name: string | null };
+  assignee: { id: string; name: string | null } | null;
+}

@@ -30,8 +30,8 @@ import {
   type TaskStatus,
   type TaskSort,
 } from './tasks.types.js';
-
 import { CreateTaskDto } from './dto/create-task.dto.js';
+import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js';
 import { TaskFiltersDto } from './dto/task-filters.dto.js';
 import type { TaskResponseDto } from './dto/task-response.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
@@ -40,16 +40,29 @@ import { UpdateTaskDto } from './dto/update-task.dto.js';
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
+  @Get('tasks')
+  getTaskFeed(
+    @OrgId() orgId: string,
+    @Query(PaginationOptionsPipe) query: TaskFeedQueryDto,
+    @Query('status', new ParseCsvEnumPipe(TASK_STATUSES)) status?: TaskStatus[],
+  ) {
+    return this.tasksService.getTaskFeed(orgId, {
+      projectId: query.projectId,
+      status,
+      assigneeId: query.assigneeId,
+      limit: query.limit,
+      cursor: query.cursor,
+    });
+  }
+
   @Post('projects/:projectId/tasks')
   async createTask(
     @OrgId() orgId: string,
-    @Param('projectId', new ParseUUIDPipe({ version: '4' }))
-    projectId: string,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Body() payload: CreateTaskDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<TaskResponseDto> {
     const task = await this.tasksService.createTask(orgId, projectId, payload);
-
     response.setHeader('Location', `/api/v1/tasks/${task.id}`);
     return task;
   }
@@ -57,11 +70,9 @@ export class TasksController {
   @Get('projects/:projectId/tasks')
   getProjectTasks(
     @OrgId() orgId: string,
-    @Param('projectId', new ParseUUIDPipe({ version: '4' }))
-    projectId: string,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Query(PaginationOptionsPipe) filters: TaskFiltersDto,
-    @Query('status', new ParseCsvEnumPipe(TASK_STATUSES))
-    status?: TaskStatus[],
+    @Query('status', new ParseCsvEnumPipe(TASK_STATUSES)) status?: TaskStatus[],
     @Query('priority', new ParseCsvEnumPipe(TASK_PRIORITIES))
     priority?: TaskPriority[],
     @Query('sort', new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY))
@@ -78,8 +89,7 @@ export class TasksController {
   @Get('tasks/:taskId')
   getTask(
     @OrgId() orgId: string,
-    @Param('taskId', new ParseUUIDPipe({ version: '4' }))
-    taskId: string,
+    @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
   ): Promise<TaskResponseDto> {
     return this.tasksService.getTask(orgId, taskId);
   }
@@ -87,8 +97,7 @@ export class TasksController {
   @Patch('tasks/:taskId')
   updateTask(
     @OrgId() orgId: string,
-    @Param('taskId', new ParseUUIDPipe({ version: '4' }))
-    taskId: string,
+    @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
     @Body() payload: UpdateTaskDto,
   ): Promise<TaskResponseDto> {
     return this.tasksService.updateTask(orgId, taskId, payload);
@@ -98,8 +107,7 @@ export class TasksController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteTask(
     @OrgId() orgId: string,
-    @Param('taskId', new ParseUUIDPipe({ version: '4' }))
-    taskId: string,
+    @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
   ): Promise<void> {
     return this.tasksService.deleteTask(orgId, taskId);
   }

@@ -49,6 +49,7 @@ import { UserEntity } from './user.entity.js';
   'projectId',
   'dueDate',
 ])
+@Check('tasks_number_positive', 'number > 0')
 @Check('tasks_title_not_blank', `btrim(title) <> ''`)
 @Check(
   'tasks_status_valid',
@@ -68,10 +69,7 @@ export class TaskEntity {
   @Column({ name: 'project_id', type: 'uuid' })
   projectId!: string;
 
-  @ManyToOne(() => ProjectEntity, {
-    onDelete: 'CASCADE',
-    onUpdate: 'CASCADE',
-  })
+  @ManyToOne(() => ProjectEntity, { onDelete: 'CASCADE', onUpdate: 'CASCADE' })
   @JoinColumn([
     {
       name: 'organization_id',
@@ -96,29 +94,16 @@ export class TaskEntity {
   })
   description!: string | null;
 
-  @Column({
-    name: 'status',
-    type: 'varchar',
-    length: 16,
-    default: 'TODO',
-  })
+  @Column({ name: 'status', type: 'varchar', length: 16, default: 'TODO' })
   status!: TaskStatus;
 
   @Column({ name: 'priority', type: 'varchar', length: 16, nullable: true })
   priority!: TaskPriority | null;
 
-  // Keeps PostgreSQL ordering aligned with the domain order
-  // LOW < MEDIUM < HIGH < URGENT, with an unset priority sorting first.
   @Column({
     name: 'priority_rank',
     type: 'smallint',
-    asExpression: `(CASE priority
-      WHEN 'LOW' THEN 1
-      WHEN 'MEDIUM' THEN 2
-      WHEN 'HIGH' THEN 3
-      WHEN 'URGENT' THEN 4
-      ELSE 0
-    END)::smallint`,
+    asExpression: `(CASE priority WHEN 'LOW' THEN 1 WHEN 'MEDIUM' THEN 2 WHEN 'HIGH' THEN 3 WHEN 'URGENT' THEN 4 ELSE 0 END)::smallint`,
     generatedType: 'STORED',
     select: false,
   })

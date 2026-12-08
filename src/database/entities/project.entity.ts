@@ -16,6 +16,7 @@ import { OrganizationEntity } from './organization.entity.js';
 
 @Entity('projects')
 @Unique('projects_organization_id_id_uq', ['organizationId', 'id'])
+@Unique('projects_organization_id_key_uq', ['organizationId', 'key'])
 @Index('projects_organization_id_created_at_idx', [
   'organizationId',
   'createdAt',
@@ -61,12 +62,7 @@ export class ProjectEntity {
   })
   description!: string | null;
 
-  @Column({
-    name: 'status',
-    type: 'varchar',
-    length: 16,
-    default: 'ACTIVE',
-  })
+  @Column({ name: 'status', type: 'varchar', length: 16, default: 'ACTIVE' })
   status!: ProjectStatus;
 
   @Column({ name: 'next_task_number', type: 'integer', default: 1 })

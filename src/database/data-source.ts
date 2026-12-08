@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 
 import { databaseEntities } from './entities/index.js';
 import { InitialSchema1764585600000 } from './migrations/1764585600000-InitialSchema.js';
+import { PhaseThreeIntegrityConstraints1765238400000 } from './migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -18,10 +19,11 @@ export const AppDataSource = new DataSource({
   type: 'postgres',
   url: databaseUrl,
   entities: databaseEntities,
-  migrations: [InitialSchema1764585600000],
+  migrations: [
+    InitialSchema1764585600000,
+    PhaseThreeIntegrityConstraints1765238400000,
+  ],
   synchronize: false,
-  // gen_random_uuid() is built into PostgreSQL 13+; never create extensions
-  // implicitly. Schema creation is owned by the committed migration.
   installExtensions: false,
   uuidExtension: 'pgcrypto',
 });
