@@ -15,6 +15,17 @@ describe('task cursor', () => {
     expect(decodeTaskCursor(encodeTaskCursor(cursor))).toEqual(cursor);
   });
 
+  it('normalizes uppercase UUIDs to PostgreSQL canonical form', () => {
+    const cursor = {
+      createdAt: '2026-12-01T12:00:00.123456Z',
+      id: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA',
+    };
+    expect(decodeTaskCursor(encodeTaskCursor(cursor))).toEqual({
+      ...cursor,
+      id: cursor.id.toLowerCase(),
+    });
+  });
+
   it('rejects malformed timestamps and identifiers', () => {
     expect(() => decodeTaskCursor('not-base64url!')).toThrow();
     expect(() =>
