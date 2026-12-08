@@ -5,8 +5,8 @@ import {
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
-import { json } from 'express';
 import type { ValidationError } from 'class-validator';
+import { json } from 'express';
 
 function flattenValidationErrors(
   errors: ValidationError[],
@@ -63,7 +63,9 @@ export function configureApp(app: INestApplication): void {
         const messages = flattenValidationErrors(errors);
         // The Phase 3 bulk endpoint uses 422 for item-level validation so
         // clients can distinguish a well-formed request with invalid items.
-        const bulkTasksError = errors.find((error) => error.property === 'tasks');
+        const bulkTasksError = errors.find(
+          (error) => error.property === 'tasks',
+        );
         const isBulkItemValidation =
           bulkTasksError !== undefined &&
           (bulkTasksError.children?.length ?? 0) > 0 &&
@@ -74,7 +76,9 @@ export function configureApp(app: INestApplication): void {
         return new HttpException(
           {
             statusCode: status,
-            error: isBulkItemValidation ? 'Unprocessable Entity' : 'Bad Request',
+            error: isBulkItemValidation
+              ? 'Unprocessable Entity'
+              : 'Bad Request',
             message: messages,
           },
           status,
