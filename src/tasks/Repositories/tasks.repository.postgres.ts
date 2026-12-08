@@ -110,7 +110,9 @@ export class PostgresTasksRepository extends TasksRepository {
       .into(TaskEntity)
       .values(entities)
       .execute();
-    const ids = inserted.identifiers.map((identifier) => identifier.id as string);
+    const ids = inserted.identifiers.map(
+      (identifier) => identifier.id as string,
+    );
 
     const persisted = await this.repository.find({
       where: { id: In(ids), organizationId: orgId, projectId },
