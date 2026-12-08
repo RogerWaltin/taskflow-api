@@ -130,6 +130,39 @@ describe.skipIf(!safeTestDatabase)('PostgresUnitOfWork (integration)', () => {
     ).resolves.toMatchObject({ nextTaskNumber: 1 });
   });
 
+  it('rolls back a bulk task insert and counter update when the transaction fails', async () => {
+    await expect(
+      unitOfWork.run(async ({ projects, tasks }) => {
+        const project = await projects.findByIdForUpdate(orgId, projectId);
+        if (!project) throw new Error('Project disappeared');
+
+        await tasks.bulkCreate(
+          orgId,
+          projectId,
+          project.nextTaskNumber,
+          Array.from({ length: 40 }, (_, index) => ({
+            title: `Bulk task ${index + 1}`,
+          })),
+        );
+        await projects.update(orgId, projectId, {
+          nextTaskNumber: project.nextTaskNumber + 40,
+        });
+
+        throw new Error('forced bulk rollback');
+      }),
+    ).rejects.toThrow('forced bulk rollback');
+
+    await expect(
+      tasksRepository.findByProject(orgId, projectId, {
+        page: 1,
+        limit: 50,
+      }),
+    ).resolves.toMatchObject({ total: 0 });
+    await expect(
+      projectsRepository.findById(orgId, projectId),
+    ).resolves.toMatchObject({ nextTaskNumber: 1 });
+  });
+
   it('rolls back task cleanup when a project deletion transaction fails', async () => {
     const task = await tasksRepository.create(orgId, projectId, 1, {
       title: 'Keep me',
