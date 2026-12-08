@@ -43,6 +43,7 @@ describe('TasksService', () => {
   let service: TasksService;
   let repo: {
     create: ReturnType<typeof vi.fn>;
+    bulkCreate: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
     findByProject: ReturnType<typeof vi.fn>;
     findFeed: ReturnType<typeof vi.fn>;
@@ -64,6 +65,7 @@ describe('TasksService', () => {
   beforeEach(() => {
     repo = {
       create: vi.fn(),
+      bulkCreate: vi.fn(),
       findById: vi.fn(),
       findByProject: vi.fn(),
       findFeed: vi.fn(),
@@ -116,6 +118,55 @@ describe('TasksService', () => {
     expect(projects.getProjectForTask).not.toHaveBeenCalled();
     expect(result.key).toBe('TF-1');
     expect(result).not.toHaveProperty('organizationId');
+  });
+
+  it('bulk creates tasks under one project lock and advances the counter once', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+    repo.bulkCreate.mockResolvedValue([
+      task,
+      { ...task, id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', number: 2, title: 'Second' },
+    ]);
+    transactionProjects.update.mockResolvedValue({
+      ...project,
+      nextTaskNumber: 3,
+    });
+
+    const result = await service.bulkCreateTasks(orgId, projectId, [
+      { title: 'First', priority: 'HIGH' },
+      { title: 'Second' },
+    ]);
+
+    expect(transactionProjects.findByIdForUpdate).toHaveBeenCalledTimes(1);
+    expect(repo.bulkCreate).toHaveBeenCalledWith(orgId, projectId, 1, [
+      { title: 'First', priority: 'HIGH' },
+      { title: 'Second' },
+    ]);
+    expect(transactionProjects.update).toHaveBeenCalledTimes(1);
+    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
+      nextTaskNumber: 3,
+    });
+    expect(result.map((item) => item.key)).toEqual(['TF-1', 'TF-2']);
+  });
+
+  it('does not insert or advance the counter for a missing project', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(null);
+    await expect(
+      service.bulkCreateTasks(orgId, projectId, [{ title: 'First' }]),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.bulkCreate).not.toHaveBeenCalled();
+    expect(transactionProjects.update).not.toHaveBeenCalled();
+  });
+
+  it('does not insert into an archived project', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue({
+      ...project,
+      status: 'ARCHIVED',
+    });
+    await expect(
+      service.bulkCreateTasks(orgId, projectId, [{ title: 'First' }]),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.bulkCreate).not.toHaveBeenCalled();
+    expect(transactionProjects.update).not.toHaveBeenCalled();
   });
 
   it('rejects creation when the project does not exist', async () => {
