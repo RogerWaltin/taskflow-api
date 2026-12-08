@@ -112,7 +112,10 @@ describe('TasksService', () => {
       assigneeId: undefined,
       dueDate: undefined,
     });
-    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
+    expect(transactionProjects.update).toHaveBeenCalledWith(
+      orgId,
+      projectId,
+      {
       nextTaskNumber: 2,
     });
     expect(projects.getProjectForTask).not.toHaveBeenCalled();
@@ -124,7 +127,12 @@ describe('TasksService', () => {
     transactionProjects.findByIdForUpdate.mockResolvedValue(project);
     repo.bulkCreate.mockResolvedValue([
       task,
-      { ...task, id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', number: 2, title: 'Second' },
+      {
+        ...task,
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        number: 2,
+        title: 'Second',
+      },
     ]);
     transactionProjects.update.mockResolvedValue({
       ...project,
@@ -143,8 +151,9 @@ describe('TasksService', () => {
     ]);
     expect(transactionProjects.update).toHaveBeenCalledTimes(1);
     expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
-      nextTaskNumber: 3,
-    });
+        nextTaskNumber: 3,
+      },
+    );
     expect(result.map((item) => item.key)).toEqual(['TF-1', 'TF-2']);
   });
 
