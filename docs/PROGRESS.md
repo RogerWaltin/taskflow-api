@@ -9,10 +9,10 @@ Last reviewed: 2026-12-07
 ## Current position
 
 - **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 keyset/cursor pagination checkpoint (tutoring subdivision for AC3.7).
-- **Current status:** Labs 1–3 and the transaction checkpoint are implemented and tested. The keyset pagination implementation has now been written on a feature branch; local verification has not been performed in this session. Bulk creation, N+1 evidence, and EXPLAIN evidence remain outstanding. Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** The learner reviews the keyset pagination implementation and runs local verification with OpenCode.
-- **Next action:** Review the fix commit on `phase-3-completion`, then continue with remaining Phase 3 evidence work (bulk creation, N+1/query-count evidence, EXPLAIN/index evidence, and full AC3.1-AC3.9 demonstration). TypeORM mentor approval required by the curriculum is still not documented.
+- **Current working unit:** Phase 3 bulk creation and performance-evidence follow-up (AC3.4–AC3.6).
+- **Current status:** PostgreSQL persistence, transactions, and keyset pagination are implemented. On `phase-3-bulk-performance-evidence`, the bulk task endpoint, transactional repository support, feed indexes, and evidence runners/runbook have been added. This branch has not yet been locally verified. Actual N+1 query-count and EXPLAIN measurements remain to be captured against the seeded PostgreSQL database. Phase 3 acceptance criteria are not yet demonstrated.
+- **Current focus:** Review and locally verify the bulk creation and performance-evidence branch.
+- **Next action:** Pull `phase-3-bulk-performance-evidence`, run the build/static checks and dedicated PostgreSQL suites, then run the query-count and EXPLAIN evidence procedures. TypeORM mentor approval required by the curriculum is still not documented.
 
 ## Status definitions
 
@@ -541,6 +541,34 @@ Addressed the issues from the latest read-only verification report on `phase-3-c
 - Concurrency/rollback drills exist in tests but Phase 3 acceptance sign-off still requires the curriculum's full evidence/viva flow.
 - TypeORM mentor approval required by the curriculum remains undocumented.
 - No Phase 3 viva/sign-off.
+
+## Checkpoint — Phase 3 bulk creation and performance evidence tooling
+
+### Implemented on `phase-3-bulk-performance-evidence`
+
+- Added `POST /api/v1/projects/:projectId/tasks/bulk` with a nested DTO. The request requires 1–50 task items and validates each item using the existing `CreateTaskDto`.
+- Added `TasksRepository.bulkCreate` to the repository contract and implemented it in both in-memory and PostgreSQL repositories.
+- PostgreSQL bulk creation uses one multi-row INSERT. The service locks the project once, inserts the batch, and advances `nextTaskNumber` once inside the existing UnitOfWork transaction.
+- A missing or archived project is rejected before insertion. Database/transaction failures roll back both task rows and the counter update.
+- Nested item validation errors on the bulk request return HTTP 422 with dotted paths; invalid batch sizes return HTTP 400.
+- Added PostgreSQL E2E coverage for successful sequential numbering, the 40-item AC3.4 rollback drill with item 37 invalid, and the empty/over-50 request limits. Added service tests for the transaction orchestration.
+- Added a forward-only migration for organization-wide and project/status task-feed indexes, registered it with the CLI and integration test DataSources, and added schema integration assertions.
+- Added `npm run db:phase3-query-count`, which compares the naive per-row project/assignee lookup pattern with the production joined feed using TypeORM query logging.
+- Added `docs/sql/phase3-index-evidence.sql` and `docs/phase3-performance-evidence.md` for repeatable before/after EXPLAIN measurements on the seeded 100k-task database.
+
+### Verification status
+
+- No build, type-check, lint, formatting, unit, E2E, or PostgreSQL integration commands have been run on this branch from this remote implementation session.
+- The AC3.4 E2E test is written but has not yet been executed locally.
+- AC3.5 query-count output has not yet been captured. The runbook/script are not themselves evidence.
+- AC3.6 before/after EXPLAIN output has not yet been captured. The SQL script is not itself evidence.
+- AC3.7 keyset cursor walk was already implemented on main, but its local verification must be checked against the current branch.
+- Phase 3 is not signed off. AC3.1–AC3.9 demonstration, full PostgreSQL regression evidence, TypeORM mentor approval, viva, and learner sign-off remain subject to review.
+
+### Next action
+
+Pull this branch locally and run the checks and database drills in `docs/phase3-performance-evidence.md`. Fix any failures before opening or merging the PR.
+
 ## Update protocol
 
 After each implementation checkpoint:
