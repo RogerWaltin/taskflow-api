@@ -33,7 +33,7 @@ export function decodeTaskCursor(value: unknown): TaskCursor | undefined {
         parsed.createdAt.slice(0, 23)
     )
       throw new Error('Invalid cursor payload');
-    return { createdAt: parsed.createdAt, id: parsed.id };
+    return { createdAt: parsed.createdAt, id: parsed.id.toLowerCase() };
   } catch {
     throw new BadRequestException('Invalid task cursor');
   }
