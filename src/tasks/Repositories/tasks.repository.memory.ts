@@ -44,7 +44,12 @@ function compareFeedCursor(
 ): number {
   const timeDiff = timestampMicros(a.createdAt) - timestampMicros(b.createdAt);
   if (timeDiff !== 0n) return timeDiff > 0n ? 1 : -1;
-  return a.id.localeCompare(b.id);
+  // PostgreSQL compares UUID values by their canonical byte order. Comparing
+  // normalized UUID strings with code-unit ordering gives the same result;
+  // localeCompare can vary with locale collation rules.
+  const aId = a.id.toLowerCase();
+  const bId = b.id.toLowerCase();
+  return aId < bId ? -1 : aId > bId ? 1 : 0;
 }
 
 function compareTasks(
