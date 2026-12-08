@@ -1,0 +1,26 @@
+### Bulk create 2 tasks atomically
+@orgId = 11111111-1111-4111-8111-111111111111
+@projectId = 33333333-3333-4333-8333-333333333333
+
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/tasks/bulk
+X-Org-Id: {{orgId}}
+Content-Type: application/json
+
+{
+  "tasks": [
+    { "title": "Write schema", "priority": "HIGH" },
+    { "title": "Write seed", "priority": "MEDIUM" }
+  ]
+}
+
+### Invalid batch (expected 400/422 according to validation stage; no rows persist)
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/tasks/bulk
+X-Org-Id: {{orgId}}
+Content-Type: application/json
+
+{
+  "tasks": [
+    { "title": "Valid item" },
+    { "title": "" }
+  ]
+}
