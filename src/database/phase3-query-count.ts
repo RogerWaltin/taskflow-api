@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { Logger } from 'typeorm';
 
-import { AppDataSource } from './data-source.js';
 import { PostgresTasksRepository } from '../tasks/Repositories/tasks.repository.postgres.js';
+import { AppDataSource } from './data-source.js';
 
 class QueryCounter {
   count = 0;
