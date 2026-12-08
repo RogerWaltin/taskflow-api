@@ -24,8 +24,7 @@ export async function createMigratedTestDataSource(
     migrations: [
       InitialSchema1764585600000,
       PhaseThreeIntegrityConstraints1765238400000,
-    TaskFeedIndexes1765238401000,
-    TaskFeedIndexes1765238401000,
+      TaskFeedIndexes1765238401000,
     ],
     synchronize: false,
     installExtensions: false,
