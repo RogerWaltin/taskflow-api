@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import type { Logger, QueryRunner } from 'typeorm';
+import type { Logger } from 'typeorm';
 
 import { AppDataSource } from './data-source.js';
 import { PostgresTasksRepository } from '../tasks/Repositories/tasks.repository.postgres.js';
