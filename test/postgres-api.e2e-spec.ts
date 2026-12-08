@@ -294,7 +294,9 @@ describe.skipIf(!safeTestDatabase)(
       ]);
 
       const rows = await dataSource.query<{ next_task_number: number }[]>(
-        'SELECT next_task_number FROM projects WHERE id = $1 AND organization_id = $2',
+        `SELECT next_task_number
+         FROM projects
+         WHERE id = $1 AND organization_id = $2`,
         [project.id, orgA],
       );
       expect(rows[0]?.next_task_number).toBe(3);
@@ -320,7 +322,8 @@ describe.skipIf(!safeTestDatabase)(
         { task_count: number; next_task_number: number }[]
       >(
         `SELECT
-           (SELECT COUNT(*)::int FROM tasks WHERE organization_id = $1 AND project_id = $2) AS task_count,
+           (SELECT COUNT(*)::int FROM tasks
+            WHERE organization_id = $1 AND project_id = $2) AS task_count,
            next_task_number
          FROM projects
          WHERE organization_id = $1 AND id = $2`,
