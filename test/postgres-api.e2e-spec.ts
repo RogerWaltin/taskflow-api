@@ -353,6 +353,77 @@ describe.skipIf(!safeTestDatabase)(
         .expect(400);
     });
 
+    it('allocates distinct task numbers for concurrent bulk requests', async () => {
+      const project = await createProject();
+      const createBatch = (prefix: string) =>
+        api()
+          .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+          .set('X-Org-Id', orgA)
+          .send({
+            tasks: [
+              { title: `${prefix} task one` },
+              { title: `${prefix} task two` },
+              { title: `${prefix} task three` },
+            ],
+          })
+          .expect(201);
+
+      const responses = await Promise.all([
+        createBatch('First batch'),
+        createBatch('Second batch'),
+      ]);
+      const numbers = responses
+        .flatMap((response) =>
+          response.body.map((task: { number: number }) => task.number),
+        )
+        .sort((a, b) => a - b);
+
+      expect(numbers).toEqual([1, 2, 3, 4, 5, 6]);
+      const rows = await dataSource.query<{ next_task_number: number }[]>(
+        'SELECT next_task_number FROM projects WHERE id = $1',
+        [project.id],
+      );
+      expect(rows[0]?.next_task_number).toBe(7);
+    });
+
+    it('rejects bulk creation for a missing project', async () => {
+      await api()
+        .post('/api/v1/projects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tasks/bulk')
+        .set('X-Org-Id', orgA)
+        .send({ tasks: [{ title: 'Should not be created' }] })
+        .expect(404);
+    });
+
+    it('rejects bulk creation for an archived project', async () => {
+      const project = await createProject();
+      await api()
+        .patch(`/api/v1/projects/${project.id}`)
+        .set('X-Org-Id', orgA)
+        .send({ status: 'ARCHIVED' })
+        .expect(200);
+
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgA)
+        .send({ tasks: [{ title: 'Should not be created' }] })
+        .expect(409);
+    });
+
+    it('does not allow bulk creation in another organization project', async () => {
+      const project = await createProject(orgA);
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgB)
+        .send({ tasks: [{ title: 'Cross-tenant bulk task' }] })
+        .expect(404);
+
+      const rows = await dataSource.query<{ count: number }[]>(
+        'SELECT COUNT(*)::int AS count FROM tasks WHERE project_id = $1',
+        [project.id],
+      );
+      expect(rows[0]?.count).toBe(0);
+    });
+
     it('allocates distinct task numbers for concurrent creates', async () => {
       const project = await createProject();
 
