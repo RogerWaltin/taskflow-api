@@ -112,13 +112,9 @@ describe('TasksService', () => {
       assigneeId: undefined,
       dueDate: undefined,
     });
-    expect(transactionProjects.update).toHaveBeenCalledWith(
-      orgId,
-      projectId,
-      {
-        nextTaskNumber: 2,
-      },
-    );
+    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
+      nextTaskNumber: 2,
+    });
     expect(projects.getProjectForTask).not.toHaveBeenCalled();
     expect(result.key).toBe('TF-1');
     expect(result).not.toHaveProperty('organizationId');
@@ -151,11 +147,9 @@ describe('TasksService', () => {
       { title: 'Second' },
     ]);
     expect(transactionProjects.update).toHaveBeenCalledTimes(1);
-    expect(transactionProjects.update).toHaveBeenCalledWith(
-      orgId,
-      projectId,
-      { nextTaskNumber: 3 },
-    );
+    expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
+      nextTaskNumber: 3,
+    });
     expect(result.map((item) => item.key)).toEqual(['TF-1', 'TF-2']);
   });
 

@@ -904,70 +904,66 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     ]);
   });
 
-  it(
-    'applies deterministic seed data repeatedly and restores changed rows',
-    async () => {
-      await seedDatabase(dataSource);
-      const firstRun = await rowCounts(dataSource);
+  it('applies deterministic seed data repeatedly and restores changed rows', async () => {
+    await seedDatabase(dataSource);
+    const firstRun = await rowCounts(dataSource);
 
-      expect(firstRun).toEqual({
-        organizations: '5',
-        projects: '20',
-        tasks: '100000',
-        users: '50',
-      });
+    expect(firstRun).toEqual({
+      organizations: '5',
+      projects: '20',
+      tasks: '100000',
+      users: '50',
+    });
 
-      const [taskSample] = await dataSource.query<
-        {
-          id: string;
-          project_id: string;
-          number: number;
-          priority: string | null;
-          title: string;
-        }[]
-      >(`
+    const [taskSample] = await dataSource.query<
+      {
+        id: string;
+        project_id: string;
+        number: number;
+        priority: string | null;
+        title: string;
+      }[]
+    >(`
         SELECT id, project_id, number, priority, title
         FROM tasks
         ORDER BY organization_id, project_id, number
         LIMIT 1
       `);
-      const [projectSample] = await dataSource.query<
-        { id: string; name: string; key: string }[]
-      >(
-        `SELECT id, name, "key" FROM projects ORDER BY organization_id, "key" LIMIT 1`,
-      );
+    const [projectSample] = await dataSource.query<
+      { id: string; name: string; key: string }[]
+    >(
+      `SELECT id, name, "key" FROM projects ORDER BY organization_id, "key" LIMIT 1`,
+    );
 
-      expect(taskSample.id).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      );
-      expect(projectSample.id).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      );
+    expect(taskSample.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(projectSample.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
 
-      await dataSource.query(
-        `UPDATE projects SET name = 'Changed by test' WHERE id = $1`,
-        [projectSample.id],
-      );
-      await dataSource.query(
-        `UPDATE tasks SET priority = 'LOW', title = 'Changed by test' WHERE id = $1`,
-        [taskSample.id],
-      );
+    await dataSource.query(
+      `UPDATE projects SET name = 'Changed by test' WHERE id = $1`,
+      [projectSample.id],
+    );
+    await dataSource.query(
+      `UPDATE tasks SET priority = 'LOW', title = 'Changed by test' WHERE id = $1`,
+      [taskSample.id],
+    );
 
-      await seedDatabase(dataSource);
+    await seedDatabase(dataSource);
 
-      const [project] = await dataSource.query<{ name: string }[]>(
-        'SELECT name FROM projects WHERE id = $1',
-        [projectSample.id],
-      );
-      const [task] = await dataSource.query<
-        { priority: string | null; title: string }[]
-      >('SELECT priority, title FROM tasks WHERE id = $1', [taskSample.id]);
+    const [project] = await dataSource.query<{ name: string }[]>(
+      'SELECT name FROM projects WHERE id = $1',
+      [projectSample.id],
+    );
+    const [task] = await dataSource.query<
+      { priority: string | null; title: string }[]
+    >('SELECT priority, title FROM tasks WHERE id = $1', [taskSample.id]);
 
-      expect(project.name).toBe(projectSample.name);
-      expect(task.priority).toBe(taskSample.priority);
-      expect(task.title).toBe(taskSample.title);
-      await expect(rowCounts(dataSource)).resolves.toEqual(firstRun);
-    },
-    120000,
-  );
+    expect(project.name).toBe(projectSample.name);
+    expect(task.priority).toBe(taskSample.priority);
+    expect(task.title).toBe(taskSample.title);
+    await expect(rowCounts(dataSource)).resolves.toEqual(firstRun);
+  }, 120000);
 });

@@ -49,7 +49,9 @@ async function main(): Promise<void> {
     if (!organizationId) {
       throw new Error('No organization found. Run the Phase 3 seed first.');
     }
-    const selectedOrganization = await dataSource.query<{ task_count: string }[]>(
+    const selectedOrganization = await dataSource.query<
+      { task_count: string }[]
+    >(
       `SELECT COUNT(*)::text AS task_count FROM tasks WHERE organization_id = $1`,
       [organizationId],
     );
@@ -102,7 +104,8 @@ async function main(): Promise<void> {
         {
           organizationId,
           organizationTaskCount: taskCount,
-          baseline: 'Synthetic N+1 access pattern; not a replay of a historical implementation.',
+          baseline:
+            'Synthetic N+1 access pattern; not a replay of a historical implementation.',
           naiveNPlusOneStatementCounts: naiveCounts,
           joinedFeedStatementCounts: optimizedCounts,
           expectedInvariant:
