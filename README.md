@@ -116,6 +116,50 @@ migration, drop and recreate its schema:
 docker compose exec -T postgres psql -U taskflow -d taskflow_test -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 ```
 
+## Interactive API documentation
+
+Start the API after installing dependencies, starting PostgreSQL, and applying migrations:
+
+```bash
+npm run start:dev
+```
+
+Open [http://localhost:3000/docs](http://localhost:3000/docs). Swagger UI includes every project and task endpoint.
+
+Before trying a request:
+
+1. Click **Authorize** at the top of Swagger UI.
+2. Enter your organization UUID in the `X-Org-Id` field and authorize. This header is currently the API's tenant context; it is not user authentication.
+3. Expand an endpoint, click **Try it out**, fill in its path/query parameters or JSON body, and click **Execute**.
+4. For paginated project/task lists, adjust `page` and `limit`. For CSV filters such as `status`, separate values with commas. For sorting, prefix a field with `-` for descending order (for example, `-createdAt`).
+5. For the task feed, copy `meta.nextCursor` from a response into the next request's `cursor` query parameter. Stop when `meta.hasMore` is false.
+6. Use the returned IDs when testing follow-up operations such as get, update, and delete.
+
+The Swagger authorization value is retained by the browser between page refreshes. Use **Logout** in the Authorize dialog when finished, especially on a shared computer.
+
+To get sample organization, project, and task records, apply migrations and run the deterministic seed:
+
+```bash
+npm run db:migrate
+npm run db:seed
+```
+
+The seed creates 5 organizations, 20 projects, and 100,000 tasks. Find an organization UUID for the header with:
+
+```sql
+SELECT id, name FROM organizations ORDER BY name;
+```
+
+Then find its projects with:
+
+```sql
+SELECT id, key, name FROM projects WHERE organization_id = '<organization-uuid>';
+```
+
+Use the resulting IDs in Swagger. The seed is designed to upsert stable records; it is a large dataset and is not required just to start the API.
+
+The OpenAPI JSON document is available at [http://localhost:3000/docs-json](http://localhost:3000/docs-json).
+
 ## Compile and run the project
 
 ```bash
