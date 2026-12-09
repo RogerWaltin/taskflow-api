@@ -32,7 +32,7 @@ export class ProjectsController {
   @ApiOperation({ summary: 'List projects', description: 'Returns the organization\'s projects with pagination, status filtering, and sorting.' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 20, description: 'Defaults to DEFAULT_PAGE_SIZE; capped by MAX_PAGE_SIZE.' })
-  @ApiQuery({ name: 'status', required: false, isArray: true, enum: ['ACTIVE', 'ARCHIVED'], description: 'Comma-separated project statuses.' })
+  @ApiQuery({ name: 'status', required: false, isArray: true, explode: false, enum: ['ACTIVE', 'ARCHIVED'], description: 'Comma-separated project statuses.' })
   @ApiQuery({ name: 'sort', required: false, example: '-createdAt', description: 'Comma-separated sort terms. Fields: name, key, createdAt. Prefix with - for descending.' })
   @ApiOkResponse({ description: 'Paginated project results.' })
   @ApiBadRequestResponse({ description: 'Invalid pagination, status, or sort query.' })
