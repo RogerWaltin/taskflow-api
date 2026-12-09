@@ -61,22 +61,19 @@ export function configureApp(app: INestApplication): void {
       },
       exceptionFactory: (errors) => {
         const messages = flattenValidationErrors(errors);
-        // The Phase 3 bulk endpoint uses 422 for item-level validation so
-        // clients can distinguish a well-formed request with invalid items.
-        const bulkTasksError = errors.find(
-          (error) => error.property === 'tasks',
+        // Top-level request-shape errors are 400. Nested DTO errors mean the
+        // request shape was accepted but submitted values failed validation,
+        // so report 422 without coupling behavior to a DTO field.
+        const hasNestedValidationErrors = errors.some(
+          (error) => (error.children?.length ?? 0) > 0,
         );
-        const isBulkItemValidation =
-          bulkTasksError !== undefined &&
-          (bulkTasksError.children?.length ?? 0) > 0 &&
-          Object.keys(bulkTasksError.constraints ?? {}).length === 0;
-        const status = isBulkItemValidation
+        const status = hasNestedValidationErrors
           ? HttpStatus.UNPROCESSABLE_ENTITY
           : HttpStatus.BAD_REQUEST;
         return new HttpException(
           {
             statusCode: status,
-            error: isBulkItemValidation
+            error: hasNestedValidationErrors
               ? 'Unprocessable Entity'
               : 'Bad Request',
             message: messages,

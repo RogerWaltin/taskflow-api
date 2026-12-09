@@ -34,14 +34,30 @@ async function main(): Promise<void> {
 
   await dataSource.initialize();
   try {
-    const organizations = await dataSource.query<{ id: string }[]>(
-      `SELECT id FROM organizations
-       ORDER BY name
+    const requestedOrganizationId = process.argv[2];
+    const organizations = await dataSource.query<
+      { id: string; task_count: string }[]
+    >(
+      `SELECT organization.id, COUNT(task.id)::text AS task_count
+       FROM organizations AS organization
+       LEFT JOIN tasks AS task ON task.organization_id = organization.id
+       GROUP BY organization.id
+       ORDER BY COUNT(task.id) DESC, organization.id
        LIMIT 1`,
     );
-    const organizationId = process.argv[2] ?? organizations[0]?.id;
+    const organizationId = requestedOrganizationId ?? organizations[0]?.id;
     if (!organizationId) {
       throw new Error('No organization found. Run the Phase 3 seed first.');
+    }
+    const selectedOrganization = await dataSource.query<{ task_count: string }[]>(
+      `SELECT COUNT(*)::text AS task_count FROM tasks WHERE organization_id = $1`,
+      [organizationId],
+    );
+    const taskCount = Number(selectedOrganization[0]?.task_count ?? 0);
+    if (taskCount < 50) {
+      throw new Error(
+        `Organization ${organizationId} has only ${taskCount} tasks. Seed the 100k-task dataset or pass an organization UUID with at least 50 tasks.`,
+      );
     }
 
     const naiveCounts: Record<number, number> = {};
@@ -85,6 +101,8 @@ async function main(): Promise<void> {
       `${JSON.stringify(
         {
           organizationId,
+          organizationTaskCount: taskCount,
+          baseline: 'Synthetic N+1 access pattern; not a replay of a historical implementation.',
           naiveNPlusOneStatementCounts: naiveCounts,
           joinedFeedStatementCounts: optimizedCounts,
           expectedInvariant:

@@ -13,7 +13,7 @@ Content-Type: application/json
   ]
 }
 
-### AC3.4 rollback drill: item 37 is invalid (expected 422; no rows or numbers consumed)
+### Bulk item validation: item 37 is invalid (expected 422; transaction does not start)
 POST {{baseUrl}}/api/v1/projects/{{projectId}}/tasks/bulk
 X-Org-Id: {{orgId}}
 Content-Type: application/json

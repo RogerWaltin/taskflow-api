@@ -4,7 +4,7 @@
 -- It does not alter application data or leave the indexes changed.
 --
 -- Example:
---   psql "$DATABASE_URL" -v org_id="'<seeded-organization-uuid>'" -v project_id="'<seeded-project-uuid>'" -f docs/sql/phase3-index-evidence.sql
+--   psql "$DATABASE_URL" -v org_id=<seeded-organization-uuid> -v project_id=<seeded-project-uuid> -f docs/sql/phase3-index-evidence.sql
 --
 -- Capture the complete output. Compare scan type, actual rows, execution time,
 -- shared buffer hits/reads, and sort method for each BEFORE/AFTER pair.

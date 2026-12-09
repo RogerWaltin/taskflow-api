@@ -116,8 +116,9 @@ describe('TasksService', () => {
       orgId,
       projectId,
       {
-      nextTaskNumber: 2,
-    });
+        nextTaskNumber: 2,
+      },
+    );
     expect(projects.getProjectForTask).not.toHaveBeenCalled();
     expect(result.key).toBe('TF-1');
     expect(result).not.toHaveProperty('organizationId');
