@@ -79,8 +79,7 @@ export class TasksController {
   })
   @ApiQuery({ name: 'assigneeId', required: false, format: 'uuid' })
   @ApiOkResponse({
-    description:
-      'Task feed and cursor metadata (limit, hasMore, nextCursor).',
+    description: 'Task feed and cursor metadata (limit, hasMore, nextCursor).',
   })
   @ApiBadRequestResponse({ description: 'Invalid query parameter or cursor.' })
   getTaskFeed(
@@ -103,8 +102,7 @@ export class TasksController {
   @ApiParam({ name: 'projectId', format: 'uuid' })
   @ApiCreatedResponse({
     type: TaskResponseDto,
-    description:
-      'Created task. The Location response header contains its URL.',
+    description: 'Created task. The Location response header contains its URL.',
   })
   @ApiBadRequestResponse({ description: 'Invalid project ID or request body.' })
   @ApiNotFoundResponse({
@@ -210,10 +208,7 @@ export class TasksController {
     status?: TaskStatus[],
     @Query('priority', new ParseCsvEnumPipe(TASK_PRIORITIES))
     priority?: TaskPriority[],
-    @Query(
-      'sort',
-      new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY),
-    )
+    @Query('sort', new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY))
     sort: readonly TaskSort[] = TASK_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
     return this.tasksService.getProjectTasks(orgId, projectId, {
@@ -247,8 +242,7 @@ export class TasksController {
     description: 'Cannot modify tasks in an archived project.',
   })
   @ApiUnprocessableEntityResponse({
-    description:
-      'Invalid field values or disallowed task status transition.',
+    description: 'Invalid field values or disallowed task status transition.',
   })
   updateTask(
     @OrgId() orgId: string,
