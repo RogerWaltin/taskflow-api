@@ -904,9 +904,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     ]);
   });
 
-  it(
-    'applies deterministic seed data repeatedly and restores changed rows',
-    async () => {
+  it('applies deterministic seed data repeatedly and restores changed rows', async () => {
       await seedDatabase(dataSource);
       const firstRun = await rowCounts(dataSource);
 
