@@ -122,6 +122,31 @@ export class InMemoryTasksRepository extends TasksRepository {
     return task;
   }
 
+  async bulkCreate(
+    orgId: string,
+    projectId: string,
+    firstTaskNumber: number,
+    items: readonly NewTask[],
+  ): Promise<Task[]> {
+    const now = new Date().toISOString();
+    const tasks = items.map((data, index): Task => ({
+      id: randomUUID(),
+      projectId,
+      number: firstTaskNumber + index,
+      title: data.title,
+      description: data.description ?? null,
+      status: 'TODO',
+      priority: data.priority ?? 'MEDIUM',
+      assigneeId: data.assigneeId ?? null,
+      dueDate: data.dueDate ?? null,
+      createdAt: now,
+      updatedAt: now,
+      organizationId: orgId,
+    }));
+    for (const task of tasks) this.tasks.set(task.id, task);
+    return tasks;
+  }
+
   async findById(orgId: string, taskId: string): Promise<Task | null> {
     const task = this.tasks.get(taskId);
     return !task || task.organizationId !== orgId ? null : task;

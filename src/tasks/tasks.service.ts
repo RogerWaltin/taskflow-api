@@ -76,6 +76,35 @@ export class TasksService {
     });
   }
 
+  async bulkCreateTasks(
+    orgId: string,
+    projectId: string,
+    items: readonly NewTask[],
+  ): Promise<TaskResponseDto[]> {
+    return this.unitOfWork.run(async ({ projects, tasks }) => {
+      const project = await projects.findByIdForUpdate(orgId, projectId);
+      if (!project) throw new NotFoundException('Project not found');
+      if (project.status === 'ARCHIVED') {
+        throw new ConflictException(
+          'Cannot create tasks in an archived project',
+        );
+      }
+
+      const created = await tasks.bulkCreate(
+        orgId,
+        projectId,
+        project.nextTaskNumber,
+        items,
+      );
+      const updatedProject = await projects.update(orgId, projectId, {
+        nextTaskNumber: project.nextTaskNumber + items.length,
+      });
+      if (!updatedProject) throw new NotFoundException('Project not found');
+
+      return created.map((task) => toTaskResponse(task, project.key));
+    });
+  }
+
   async getTaskFeed(
     orgId: string,
     filters: {

@@ -271,6 +271,88 @@ describe.skipIf(!safeTestDatabase)(
         .expect(404);
     });
 
+    it('bulk creates tasks atomically with sequential task numbers', async () => {
+      const project = await createProject();
+      const response = await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgA)
+        .send({
+          tasks: [
+            { title: 'Bulk task one', priority: 'HIGH' },
+            { title: 'Bulk task two' },
+          ],
+        })
+        .expect(201);
+
+      expect(response.body).toHaveLength(2);
+      expect(
+        response.body.map((task: { number: number }) => task.number),
+      ).toEqual([1, 2]);
+      expect(response.body.map((task: { key: string }) => task.key)).toEqual([
+        'AB-1',
+        'AB-2',
+      ]);
+
+      const rows = await dataSource.query<{ next_task_number: number }[]>(
+        `SELECT next_task_number
+         FROM projects
+         WHERE id = $1 AND organization_id = $2`,
+        [project.id, orgA],
+      );
+      expect(rows[0]?.next_task_number).toBe(3);
+    });
+
+    it('rejects a batch with an invalid item and persists nothing', async () => {
+      const project = await createProject();
+      const tasks = Array.from({ length: 40 }, (_, index) => ({
+        title: index === 36 ? '' : `Bulk task ${index + 1}`,
+      }));
+
+      const response = await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgA)
+        .send({ tasks })
+        .expect(422);
+
+      expect(response.body.message).toContain(
+        'tasks.36.title title must be longer than or equal to 1 characters',
+      );
+
+      const counts = await dataSource.query<
+        { task_count: number; next_task_number: number }[]
+      >(
+        `SELECT
+           (SELECT COUNT(*)::int FROM tasks
+            WHERE organization_id = $1 AND project_id = $2) AS task_count,
+           next_task_number
+         FROM projects
+         WHERE organization_id = $1 AND id = $2`,
+        [orgA, project.id],
+      );
+      expect(counts[0]).toEqual({ task_count: 0, next_task_number: 1 });
+    });
+
+    it('rejects an empty bulk request', async () => {
+      const project = await createProject();
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgA)
+        .send({ tasks: [] })
+        .expect(400);
+    });
+
+    it('rejects a bulk request with more than fifty items', async () => {
+      const project = await createProject();
+      const tasks = Array.from({ length: 51 }, (_, index) => ({
+        title: `Task ${index + 1}`,
+      }));
+      await api()
+        .post(`/api/v1/projects/${project.id}/tasks/bulk`)
+        .set('X-Org-Id', orgA)
+        .send({ tasks })
+        .expect(400);
+    });
+
     it('allocates distinct task numbers for concurrent creates', async () => {
       const project = await createProject();
 

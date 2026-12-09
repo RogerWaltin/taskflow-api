@@ -11,6 +11,8 @@ import {
   UserEntity,
 } from '../src/database/entities/index.js';
 import { InitialSchema1764585600000 } from '../src/database/migrations/1764585600000-InitialSchema.js';
+import { PhaseThreeIntegrityConstraints1765238400000 } from '../src/database/migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
+import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238401000-TaskFeedIndexes.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -234,7 +236,11 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
       type: 'postgres',
       url: safeTestDatabase?.url as string,
       entities: databaseEntities,
-      migrations: [InitialSchema1764585600000],
+      migrations: [
+        InitialSchema1764585600000,
+        PhaseThreeIntegrityConstraints1765238400000,
+        TaskFeedIndexes1765238401000,
+      ],
       synchronize: false,
       installExtensions: false,
       uuidExtension: 'pgcrypto',
@@ -583,6 +589,18 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     });
 
     const expectedColumns: Record<string, IndexColumn[]> = {
+      tasks_organization_id_created_at_feed_idx: [
+        column('organization_id'),
+        column('created_at', true, true),
+        column('id', true, true),
+      ],
+      tasks_organization_id_project_status_created_at_feed_idx: [
+        column('organization_id'),
+        column('project_id'),
+        column('status'),
+        column('created_at', true, true),
+        column('id', true, true),
+      ],
       projects_organization_id_created_at_idx: [
         column('organization_id'),
         column('created_at', true, true),

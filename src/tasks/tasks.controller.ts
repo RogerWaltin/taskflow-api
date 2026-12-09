@@ -30,6 +30,7 @@ import {
   type TaskStatus,
   type TaskSort,
 } from './tasks.types.js';
+import { BulkCreateTasksDto } from './dto/bulk-create-tasks.dto.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js';
 import { TaskFiltersDto } from './dto/task-filters.dto.js';
@@ -43,7 +44,7 @@ export class TasksController {
   @Get('tasks')
   getTaskFeed(
     @OrgId() orgId: string,
-    @Query(PaginationOptionsPipe) query: TaskFeedQueryDto,
+    @Query() query: TaskFeedQueryDto,
     @Query('status', new ParseCsvEnumPipe(TASK_STATUSES)) status?: TaskStatus[],
   ) {
     return this.tasksService.getTaskFeed(orgId, {
@@ -65,6 +66,15 @@ export class TasksController {
     const task = await this.tasksService.createTask(orgId, projectId, payload);
     response.setHeader('Location', `/api/v1/tasks/${task.id}`);
     return task;
+  }
+
+  @Post('projects/:projectId/tasks/bulk')
+  bulkCreateTasks(
+    @OrgId() orgId: string,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Body() payload: BulkCreateTasksDto,
+  ): Promise<TaskResponseDto[]> {
+    return this.tasksService.bulkCreateTasks(orgId, projectId, payload.tasks);
   }
 
   @Get('projects/:projectId/tasks')

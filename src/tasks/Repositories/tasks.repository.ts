@@ -15,6 +15,12 @@ export abstract class TasksRepository {
     taskNumber: number,
     data: NewTask,
   ): Promise<Task>;
+  abstract bulkCreate(
+    orgId: string,
+    projectId: string,
+    firstTaskNumber: number,
+    items: readonly NewTask[],
+  ): Promise<Task[]>;
   abstract findById(orgId: string, taskId: string): Promise<Task | null>;
   abstract findByProject(
     orgId: string,
