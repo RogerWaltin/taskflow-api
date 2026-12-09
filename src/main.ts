@@ -27,7 +27,12 @@ async function bootstrap() {
     )
     .setVersion('1.0')
     .addApiKey(
-      { type: 'apiKey', in: 'header', name: 'X-Org-Id', description: 'Organization UUID (UUIDv4).' },
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-Org-Id',
+        description: 'Organization UUID (UUIDv4).',
+      },
       'X-Org-Id',
     )
     .addSecurityRequirements('X-Org-Id')
