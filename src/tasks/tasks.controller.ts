@@ -44,7 +44,7 @@ export class TasksController {
   @Get('tasks')
   getTaskFeed(
     @OrgId() orgId: string,
-    @Query(PaginationOptionsPipe) query: TaskFeedQueryDto,
+    @Query() query: TaskFeedQueryDto,
     @Query('status', new ParseCsvEnumPipe(TASK_STATUSES)) status?: TaskStatus[],
   ) {
     return this.tasksService.getTaskFeed(orgId, {
