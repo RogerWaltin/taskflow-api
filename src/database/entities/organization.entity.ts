@@ -23,7 +23,8 @@ export class OrganizationEntity {
     name: 'slug',
     type: 'varchar',
     length: 120,
-    default: () => "('organization-' || substr(gen_random_uuid()::text, 1, 8))",
+    default: () =>
+      "('organization-' || substr(gen_random_uuid()::text, 1, 8))",
   })
   slug!: string;
 
