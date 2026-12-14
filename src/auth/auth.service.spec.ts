@@ -99,11 +99,14 @@ describe('AuthService.register', () => {
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('lets transaction failures propagate so the database rolls back both rows', async () => {
+  it(
+    'lets transaction failures propagate so the database rolls back both rows',
+    async () => {
     userRepository.save.mockRejectedValue(new Error('insert failed'));
 
     await expect(service.register(input)).rejects.toThrow('insert failed');
     expect(organizationRepository.save).toHaveBeenCalledTimes(1);
-    expect(userRepository.save).toHaveBeenCalledTimes(1);
-  });
+      expect(userRepository.save).toHaveBeenCalledTimes(1);
+    },
+  );
 });
