@@ -601,6 +601,7 @@ Implemented the agreed first Phase 4 checkpoint: account schema foundations, Arg
 - Registration explicitly assigns ADMIN and active=true; the request DTO has no role property, so the existing global whitelist/forbid policy rejects role over-posting.
 - Added a safe response mapping, unit tests, HTTP examples, migration registration, and an Argon2 benchmark script.
 - Added the migration to both the CLI DataSource and the PostgreSQL integration-test DataSource.
+- Kept generated organization slugs deterministic in the Phase 3 seed and documented the new public registration route as public in Swagger.
 
 ### Deliberate contract boundary
 
@@ -609,7 +610,7 @@ The curriculum's final `POST /auth/register` response includes access and refres
 ### Verification status
 
 - Code and focused tests have been committed to the feature branch.
-- No local Node/Nest/PostgreSQL runtime was available in this remote editing session. Build, type-check, lint, unit tests, migration integration tests, and the Argon2 latency benchmark have not been run here.
+- A local checkout of the repository and a configured PostgreSQL test database were not available in this remote editing session. Build, type-check, lint, unit tests, migration integration tests, and the Argon2 latency benchmark have not been run here.
 - The package-lock entries for Argon2 were added to match package.json, but `npm ci` must confirm dependency installation in the repository environment.
 - Do not mark AC4.1 or AC4.4 demonstrated yet. Token issuance, GET /auth/me, and a live HTTP over-posting check are still outstanding.
 - Argon2 latency has not been measured. Run `npm run auth:benchmark` on the target machine and record the median in the PR.
