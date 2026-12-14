@@ -13,6 +13,7 @@ import {
 import { InitialSchema1764585600000 } from '../src/database/migrations/1764585600000-InitialSchema.js';
 import { PhaseThreeIntegrityConstraints1765238400000 } from '../src/database/migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
 import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238401000-TaskFeedIndexes.js';
+import { PhaseFourAuthFoundation1797244200000 } from '../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -240,6 +241,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         InitialSchema1764585600000,
         PhaseThreeIntegrityConstraints1765238400000,
         TaskFeedIndexes1765238401000,
+        PhaseFourAuthFoundation1797244200000,
       ],
       synchronize: false,
       installExtensions: false,
@@ -287,7 +289,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
       'users',
     ]);
     expect(columnsByTable.get('organizations')).toEqual(
-      expect.arrayContaining(['id', 'name', 'created_at', 'updated_at']),
+      expect.arrayContaining(['id', 'name', 'slug', 'created_at', 'updated_at']),
     );
     expect(columnsByTable.get('users')).toEqual(
       expect.arrayContaining([
@@ -295,6 +297,9 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         'organization_id',
         'email',
         'name',
+        'password_hash',
+        'role',
+        'is_active',
         'created_at',
         'updated_at',
       ]),
@@ -467,6 +472,22 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
       users_organization_id_email_uq: {
         contype: 'u',
         includes: ['UNIQUE (organization_id, email)'],
+      },
+      users_email_uq: {
+        contype: 'u',
+        includes: ['UNIQUE (email)'],
+      },
+      organizations_slug_uq: {
+        contype: 'u',
+        includes: ['UNIQUE (slug)'],
+      },
+      users_role_valid: {
+        contype: 'c',
+        includes: ['role', 'ADMIN', 'MANAGER', 'MEMBER'],
+      },
+      organizations_slug_not_blank: {
+        contype: 'c',
+        includes: ['btrim', 'slug', '<>'],
       },
       users_organization_id_id_uq: {
         contype: 'u',
