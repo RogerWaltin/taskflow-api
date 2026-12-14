@@ -46,7 +46,6 @@ describe('request validation boundary', () => {
     await app.close();
   });
 
-
   it('rejects role over-posting during registration before calling the service', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
