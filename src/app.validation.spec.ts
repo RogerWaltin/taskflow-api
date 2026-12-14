@@ -46,7 +46,9 @@ describe('request validation boundary', () => {
     await app.close();
   });
 
-  it('rejects role over-posting during registration before calling the service', async () => {
+  it(
+    'rejects role over-posting during registration before calling the service',
+    async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
@@ -58,8 +60,9 @@ describe('request validation boundary', () => {
       })
       .expect(400);
 
-    expect(authService.register).not.toHaveBeenCalled();
-  });
+      expect(authService.register).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects passwords shorter than 12 characters during registration', async () => {
     await request(app.getHttpServer())
