@@ -1,0 +1,109 @@
+import { DataSource } from 'typeorm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { OrganizationEntity } from '../database/entities/organization.entity.js';
+import { UserEntity } from '../database/entities/user.entity.js';
+import { UserRole } from '../users/user-role.enum.js';
+import { AuthService } from './auth.service.js';
+import { PasswordHasher } from './password-hasher.service.js';
+
+describe('AuthService.register', () => {
+  const input = {
+    organizationName: 'Acme Corporation',
+    name: 'Roger Waltin',
+    email: '  ROGER@example.com ',
+    password: 'a-long-secure-passphrase',
+  };
+
+  let service: AuthService;
+  let transaction: ReturnType<typeof vi.fn>;
+  let organizationRepository: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
+  let userRepository: {
+    findOneBy: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
+  let passwordHasher: { hash: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    organizationRepository = {
+      create: vi.fn((value) => value),
+      save: vi.fn(async (value) => ({
+        ...value,
+        id: '11111111-1111-4111-8111-111111111111',
+      })),
+    };
+    userRepository = {
+      findOneBy: vi.fn().mockResolvedValue(null),
+      create: vi.fn((value) => value),
+      save: vi.fn(async (value) => ({
+        ...value,
+        id: '22222222-2222-4222-8222-222222222222',
+        createdAt: new Date('2026-12-14T10:00:00.000Z'),
+      })),
+    };
+
+    const manager = {
+      getRepository: vi.fn((entity: unknown) => {
+        if (entity === OrganizationEntity) return organizationRepository;
+        if (entity === UserEntity) return userRepository;
+        throw new Error('Unexpected repository');
+      }),
+    };
+
+    transaction = vi.fn(async (work: (value: typeof manager) => unknown) =>
+      work(manager),
+    );
+
+    passwordHasher = {
+      hash: vi.fn().mockResolvedValue('$argon2id$encoded-hash'),
+    };
+
+    service = new AuthService(
+      { transaction } as unknown as DataSource,
+      passwordHasher as unknown as PasswordHasher,
+    );
+  });
+
+  it('creates the organization and first ADMIN in one transaction', async () => {
+    const result = await service.register(input);
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(passwordHasher.hash).toHaveBeenCalledWith(input.password);
+    expect(organizationRepository.save).toHaveBeenCalledTimes(1);
+    expect(userRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: '11111111-1111-4111-8111-111111111111',
+        email: 'roger@example.com',
+        passwordHash: '$argon2id$encoded-hash',
+        role: UserRole.ADMIN,
+        isActive: true,
+      }),
+    );
+    expect(result.user).not.toHaveProperty('passwordHash');
+    expect(result.user.role).toBe(UserRole.ADMIN);
+    expect(result.organization.slug).toMatch(/^acme-corporation-/);
+  });
+
+  it('rejects an existing email before creating an organization', async () => {
+    userRepository.findOneBy.mockResolvedValue({ id: 'existing-user' });
+
+    await expect(service.register(input)).rejects.toThrow(
+      'An account with this email already exists',
+    );
+
+    expect(organizationRepository.save).not.toHaveBeenCalled();
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets transaction failures propagate so the database rolls back both rows', async () => {
+    userRepository.save.mockRejectedValue(new Error('insert failed'));
+
+    await expect(service.register(input)).rejects.toThrow('insert failed');
+    expect(organizationRepository.save).toHaveBeenCalledTimes(1);
+    expect(userRepository.save).toHaveBeenCalledTimes(1);
+  });
+});
