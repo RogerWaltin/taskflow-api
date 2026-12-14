@@ -19,7 +19,10 @@ export class OrganizationEntity {
   @Column({ name: 'name', type: 'varchar', length: 120 })
   name!: string;
 
-  @Column({ name: 'slug', type: 'varchar', length: 120 })
+  @Column({ name: 'slug', type: 'varchar',
+    length: 120,
+    default: () => "('organization-' || substr(gen_random_uuid()::text, 1, 8))",
+  })
   slug!: string;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
