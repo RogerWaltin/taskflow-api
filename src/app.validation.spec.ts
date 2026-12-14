@@ -49,16 +49,16 @@ describe('request validation boundary', () => {
   it(
     'rejects role over-posting during registration before calling the service',
     async () => {
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        organizationName: 'Acme Corporation',
-        name: 'Roger Waltin',
-        email: 'roger@example.com',
-        password: 'a-long-secure-passphrase',
-        role: 'ADMIN',
-      })
-      .expect(400);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({
+          organizationName: 'Acme Corporation',
+          name: 'Roger Waltin',
+          email: 'roger@example.com',
+          password: 'a-long-secure-passphrase',
+          role: 'ADMIN',
+        })
+        .expect(400);
 
       expect(authService.register).not.toHaveBeenCalled();
     },
