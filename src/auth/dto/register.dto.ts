@@ -28,6 +28,9 @@ export class RegisterDto {
   name!: string;
 
   @ApiProperty({ example: 'roger@example.com', maxLength: 320 })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsEmail()
   @MaxLength(320)
   email!: string;
