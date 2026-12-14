@@ -80,10 +80,16 @@ export async function seedDatabase(dataSource: DataSource): Promise<void> {
       );
       const organizationName = `TaskFlow Organization ${organizationIndex}`;
       await manager.query(
-        `INSERT INTO organizations (id, name)
-         VALUES ($1, $2)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`,
-        [organizationId, organizationName],
+        `INSERT INTO organizations (id, name, slug)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           slug = EXCLUDED.slug`,
+        [
+          organizationId,
+          organizationName,
+          `taskflow-organization-${organizationIndex}`,
+        ],
       );
 
       const userIds: string[] = [];
