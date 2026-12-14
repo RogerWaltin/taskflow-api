@@ -18,7 +18,14 @@ export class PhaseFourAuthFoundation1797244200000
       SET slug = COALESCE(
         NULLIF(
           left(
-            trim(both '-' from regexp_replace(lower(btrim(name)), '[^a-z0-9]+', '-', 'g')),
+            trim(
+              both '-' from regexp_replace(
+                lower(btrim(name)),
+                '[^a-z0-9]+',
+                '-',
+                'g'
+              )
+            ),
             100
           ),
           ''
@@ -33,7 +40,9 @@ export class PhaseFourAuthFoundation1797244200000
     `);
     await queryRunner.query(`
       ALTER TABLE organizations
-      ALTER COLUMN slug SET DEFAULT ('organization-' || substr(gen_random_uuid()::text, 1, 8))
+      ALTER COLUMN slug SET DEFAULT (
+        'organization-' || substr(gen_random_uuid()::text, 1, 8)
+      )
     `);
     await queryRunner.query(`
       ALTER TABLE organizations
