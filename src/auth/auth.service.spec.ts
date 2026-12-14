@@ -102,10 +102,10 @@ describe('AuthService.register', () => {
   it(
     'lets transaction failures propagate so the database rolls back both rows',
     async () => {
-    userRepository.save.mockRejectedValue(new Error('insert failed'));
+      userRepository.save.mockRejectedValue(new Error('insert failed'));
 
-    await expect(service.register(input)).rejects.toThrow('insert failed');
-    expect(organizationRepository.save).toHaveBeenCalledTimes(1);
+      await expect(service.register(input)).rejects.toThrow('insert failed');
+      expect(organizationRepository.save).toHaveBeenCalledTimes(1);
       expect(userRepository.save).toHaveBeenCalledTimes(1);
     },
   );
