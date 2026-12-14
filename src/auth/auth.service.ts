@@ -1,0 +1,108 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { QueryFailedError, DataSource } from 'typeorm';
+import { randomUUID } from 'node:crypto';
+
+import { OrganizationEntity } from '../database/entities/organization.entity.js';
+import { UserEntity } from '../database/entities/user.entity.js';
+import { UserRole } from '../users/user-role.enum.js';
+import { PasswordHasher } from './password-hasher.service.js';
+import type { RegisterDto } from './dto/register.dto.js';
+import type { RegisterResponseDto } from './dto/register-response.dto.js';
+
+interface PostgresConstraintError {
+  code?: unknown;
+  constraint?: unknown;
+}
+
+function isEmailUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) {
+    return false;
+  }
+
+  const driverError = error.driverError as PostgresConstraintError;
+  return (
+    driverError.code === '23505' &&
+    driverError.constraint === 'users_email_uq'
+  );
+}
+
+function toSlugBase(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 100);
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
+    private readonly passwordHasher: PasswordHasher,
+  ) {}
+
+  async register(input: RegisterDto): Promise<RegisterResponseDto> {
+    const email = input.email.trim().toLowerCase();
+    const passwordHash = await this.passwordHasher.hash(input.password);
+    const slugBase = toSlugBase(input.organizationName) || 'organization';
+    const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const users = manager.getRepository(UserEntity);
+        const organizations = manager.getRepository(OrganizationEntity);
+
+        const existingUser = await users.findOneBy({ email });
+        if (existingUser) {
+          throw new ConflictException(
+            'An account with this email already exists',
+          );
+        }
+
+        const organization = organizations.create({
+          name: input.organizationName,
+          slug,
+        });
+        const savedOrganization = await organizations.save(organization);
+
+        const user = users.create({
+          organizationId: savedOrganization.id,
+          email,
+          name: input.name,
+          passwordHash,
+          role: UserRole.ADMIN,
+          isActive: true,
+        });
+        const savedUser = await users.save(user);
+
+        // Explicit mapping prevents passwordHash and entity internals escaping.
+        return {
+          organization: {
+            id: savedOrganization.id,
+            name: savedOrganization.name,
+            slug: savedOrganization.slug,
+          },
+          user: {
+            id: savedUser.id,
+            email: savedUser.email,
+            name: savedUser.name,
+            role: savedUser.role,
+            organizationId: savedUser.organizationId,
+            createdAt: savedUser.createdAt.toISOString(),
+          },
+        };
+      });
+    } catch (error) {
+      if (isEmailUniqueViolation(error)) {
+        throw new ConflictException(
+          'An account with this email already exists',
+        );
+      }
+      throw error;
+    }
+  }
+}
