@@ -19,7 +19,9 @@ export class OrganizationEntity {
   @Column({ name: 'name', type: 'varchar', length: 120 })
   name!: string;
 
-  @Column({ name: 'slug', type: 'varchar',
+  @Column({
+    name: 'slug',
+    type: 'varchar',
     length: 120,
     default: () => "('organization-' || substr(gen_random_uuid()::text, 1, 8))",
   })
