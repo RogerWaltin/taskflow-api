@@ -33,6 +33,10 @@ export class PhaseFourAuthFoundation1797244200000
     `);
     await queryRunner.query(`
       ALTER TABLE organizations
+      ALTER COLUMN slug SET DEFAULT ('organization-' || substr(gen_random_uuid()::text, 1, 8))
+    `);
+    await queryRunner.query(`
+      ALTER TABLE organizations
       ADD CONSTRAINT organizations_slug_uq UNIQUE (slug)
     `);
     await queryRunner.query(`
