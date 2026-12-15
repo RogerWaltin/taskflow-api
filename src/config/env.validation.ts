@@ -6,6 +6,7 @@ import {
   IsString,
   Max,
   Min,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -39,6 +40,24 @@ class EnvironmentVariables {
   @Min(1)
   @Max(500)
   MAX_PAGE_SIZE = 100;
+
+  @IsString()
+  @MinLength(32)
+  JWT_ACCESS_SECRET: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(60)
+  @Max(86400)
+  JWT_ACCESS_TTL_SECONDS = 900;
+
+  @IsString()
+  @IsNotEmpty()
+  JWT_ISSUER = 'taskflow';
+
+  @IsString()
+  @IsNotEmpty()
+  JWT_AUDIENCE = 'taskflow-api';
 }
 
 function isPostgresConnectionUrl(value: string): boolean {
@@ -67,9 +86,12 @@ export function validateEnvironment(
 
   const messages = errors.flatMap((error) =>
     Object.values(error.constraints ?? {}).map((message) => {
-      // Connection strings can contain credentials, so never echo them back.
-      const received =
-        error.property === 'DATABASE_URL' ? '[redacted]' : String(error.value);
+      // Connection strings and signing secrets must never appear in errors.
+      const received = ['DATABASE_URL', 'JWT_ACCESS_SECRET'].includes(
+        error.property,
+      )
+        ? '[redacted]'
+        : String(error.value);
 
       return `${error.property}: ${message} (received "${received}")`;
     }),
