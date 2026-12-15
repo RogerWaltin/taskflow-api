@@ -22,8 +22,7 @@ function isEmailUniqueViolation(error: unknown): boolean {
 
   const driverError = error.driverError as PostgresConstraintError;
   return (
-    driverError.code === '23505' &&
-    driverError.constraint === 'users_email_uq'
+    driverError.code === '23505' && driverError.constraint === 'users_email_uq'
   );
 }
 
