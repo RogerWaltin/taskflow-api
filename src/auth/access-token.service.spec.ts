@@ -6,7 +6,7 @@ import { AccessTokenService } from './access-token.service.js';
 
 describe('AccessTokenService', () => {
   it('signs an HS256 token with the required identity and lifetime claims', () => {
-    const settings: Record<string, string | number> = {
+    const settings = {
       JWT_ACCESS_SECRET:
         'test-only-access-secret-that-is-at-least-32-characters',
       JWT_ACCESS_TTL_SECONDS: 900,
