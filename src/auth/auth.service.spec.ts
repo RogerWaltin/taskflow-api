@@ -89,7 +89,6 @@ describe('AuthService.register', () => {
     expect(result.organization.slug).toMatch(/^acme-corporation-/);
   });
 
-
   it('maps the database email unique constraint violation to HTTP 409', async () => {
     const driverError = Object.assign(new Error('duplicate key'), {
       code: '23505',
