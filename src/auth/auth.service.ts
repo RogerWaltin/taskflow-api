@@ -128,13 +128,19 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Verify even inactive accounts so they receive the same password work.
+    // Legacy inactive accounts may have a non-Argon2 sentinel hash. Use the
+    // same dummy verification as an unknown email instead of parsing it.
+    if (!user.isActive) {
+      await this.passwordHasher.verifyDummy(input.password);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
     const passwordMatches = await this.passwordHasher.verify(
       user.passwordHash,
       input.password,
     );
 
-    if (!passwordMatches || !user.isActive) {
+    if (!passwordMatches) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
