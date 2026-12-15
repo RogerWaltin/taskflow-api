@@ -64,6 +64,7 @@
     "typescript": "^6.0.2",
     "typescript-eslint": "^8.73.0",
     "vite": "^8.0.0",
-    "vitest": "^4.1.2"
+    "vitest": "^4.1.2",
+    "node-gyp-build": "^4.8.4"
   }
 }
