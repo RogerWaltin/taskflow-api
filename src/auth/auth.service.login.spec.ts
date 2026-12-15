@@ -68,7 +68,10 @@ describe('AuthService.login', () => {
       email: 'roger@example.com',
     });
     expect(addSelect).toHaveBeenCalledWith('user.passwordHash');
-    expect(verify).toHaveBeenCalledWith(activeUser.passwordHash, input.password);
+    expect(verify).toHaveBeenCalledWith(
+      activeUser.passwordHash,
+      input.password,
+    );
     expect(issue).toHaveBeenCalledWith(activeUser);
     expect(verifyDummy).not.toHaveBeenCalled();
   });
