@@ -39,7 +39,7 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, config);
   // The legacy API-key requirement is global for existing project/task routes,
-  // but registration is intentionally public.
+  // but registration and login are intentionally public.
   for (const path of ['/api/v1/auth/register', '/api/v1/auth/login']) {
     const operation = document.paths[path]?.post;
     if (operation) delete operation.security;
