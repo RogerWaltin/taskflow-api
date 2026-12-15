@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-08
+Last reviewed: 2026-12-15
 
 ## Current position
 
-- **Current phase:** Phase 3 — PostgreSQL persistence, modeling, indexing, pagination, N+1 and transactions.
-- **Current working unit:** Phase 3 bulk creation and performance-evidence follow-up (AC3.4–AC3.6).
-- **Current status:** PostgreSQL persistence, transactions, and keyset pagination are implemented. On `phase-3-bulk-performance-evidence`, the bulk task endpoint, transactional repository support, feed indexes, and evidence runners/runbook have been added. This branch has not yet been locally verified. Actual N+1 query-count and EXPLAIN measurements remain to be captured against the seeded PostgreSQL database. Phase 3 acceptance criteria are not yet demonstrated.
-- **Current focus:** Review and locally verify the bulk creation and performance-evidence branch.
-- **Next action:** Pull `phase-3-bulk-performance-evidence`, run the build/static checks and dedicated PostgreSQL suites, then run the query-count and EXPLAIN evidence procedures. TypeORM mentor approval required by the curriculum is still not documented.
+- **Current phase:** Phase 4 — Authentication and authorization.
+- **Current working unit:** Checkpoint 2 — login and access-token issuance.
+- **Current status:** Checkpoint 1 is merged. Checkpoint 2 is implemented on `phase4/checkpoint-2-login-access-tokens`; local build, lint, type-check, formatting, tests, and HTTP verification are still pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Pull and verify Checkpoint 2 locally, then review the implementation and token claims.
+- **Next action:** Run the verification commands in `docs/phase4-checkpoint-2.md`, fix any failures, and exercise the login/register scenarios before moving to Checkpoint 3.
 
 ## Status definitions
 
@@ -619,3 +619,33 @@ The curriculum's final `POST /auth/register` response includes access and refres
 ### Next action
 
 Pull this branch, run the listed checks and the PostgreSQL migration/API drills, and report any failures for correction on this same branch. Do not start checkpoint 2 until the learner has reviewed this implementation.
+
+
+## Checkpoint — Phase 4 checkpoint 2: login and access-token issuance
+
+### Scope
+
+Added public login and short-lived access-token issuance. Refresh-token signing/storage/rotation, JWT verification in request guards, and authorization remain outside this checkpoint.
+
+### Implemented on `phase4/checkpoint-2-login-access-tokens`
+
+- Added `POST /api/v1/auth/login` and a validated login DTO.
+- Login normalizes email and explicitly selects the `passwordHash` for Argon2id verification.
+- Unknown emails and inactive legacy accounts use a dummy Argon2id hash; incorrect passwords verify against the stored account hash. Failure responses use the same `401 Invalid credentials` response.
+- Added shared HS256 access-token issuance for both registration and login.
+- Tokens contain `sub`, `org`, `role`, `iss`, `aud`, `iat`, `exp`, and `jti`.
+- Registration now includes the access-token response fields while retaining explicit safe organization/user mapping.
+- Added validated access-token environment settings and updated Swagger, HTTP examples, and focused tests.
+
+### Verification status
+
+- Implementation and test code are committed to the feature branch.
+- No local build, type-check, lint, formatting, unit-test, PostgreSQL, or HTTP verification has been run from this remote implementation session.
+- No GitHub Actions run was found for the branch's latest commit.
+- Do not mark AC4.1 demonstrated: `GET /auth/me` and the complete register/login acceptance flow depend on later guard work and local HTTP verification.
+- Refresh-token issuance is not included yet; the curriculum's final token envelope will be completed in the refresh-token checkpoint.
+- Phase 3 sign-off remains outstanding, as previously recorded.
+
+### Next action
+
+Pull `phase4/checkpoint-2-login-access-tokens`, run the commands in `docs/phase4-checkpoint-2.md`, inspect the token claims/signature, and report failures before proceeding to Checkpoint 3.
