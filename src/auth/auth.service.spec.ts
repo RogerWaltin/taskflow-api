@@ -64,14 +64,22 @@ describe('AuthService.register', () => {
     passwordHasher = {
       hash: vi.fn().mockResolvedValue('$argon2id$encoded-hash'),
     };
+    accessTokenService = {
+      issue: vi.fn().mockReturnValue({
+        tokenType: 'Bearer',
+        accessToken: 'signed-access-token',
+        expiresIn: 900,
+      }),
+    };
 
     service = new AuthService(
       { transaction } as unknown as DataSource,
       passwordHasher as unknown as PasswordHasher,
+      accessTokenService as unknown as AccessTokenService,
     );
   });
 
-  it('creates the organization and first ADMIN in one transaction', async () => {
+  it('creates the organization and first ADMIN in one transaction and returns a token', async () => {
     const result = await service.register(input);
 
     expect(transaction).toHaveBeenCalledTimes(1);
@@ -88,6 +96,12 @@ describe('AuthService.register', () => {
     );
     expect(result.user).not.toHaveProperty('passwordHash');
     expect(result.user.role).toBe(UserRole.ADMIN);
+    expect(result).toMatchObject({
+      tokenType: 'Bearer',
+      accessToken: 'signed-access-token',
+      expiresIn: 900,
+    });
+    expect(accessTokenService.issue).toHaveBeenCalledTimes(1);
     expect(result.organization.slug).toMatch(/^acme-corporation-/);
   });
 
