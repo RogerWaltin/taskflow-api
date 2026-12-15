@@ -25,7 +25,8 @@
     "db:migrate": "npm run build && node --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
     "db:migration:show": "npm run build && node --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:show -d dist/database/data-source.js",
     "db:seed": "npm run build && node --env-file-if-exists=.env dist/database/seed.js",
-    "db:phase3-query-count": "npm run build && node --env-file-if-exists=.env dist/database/phase3-query-count.js"
+    "db:phase3-query-count": "npm run build && node --env-file-if-exists=.env dist/database/phase3-query-count.js",
+    "auth:benchmark": "node scripts/phase4/argon2-benchmark.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -40,7 +41,8 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^1.1.3"
+    "typeorm": "^1.1.3",
+    "argon2": "^0.40.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

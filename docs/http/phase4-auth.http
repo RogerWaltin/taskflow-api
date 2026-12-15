@@ -1,0 +1,47 @@
+@baseUrl = http://localhost:3000
+
+### Register an organization and its first ADMIN (201)
+# Checkpoint 2 will add access and refresh tokens to this response.
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "organizationName": "Acme Corporation",
+  "name": "Roger Waltin",
+  "email": "roger@example.com",
+  "password": "a-long-secure-passphrase"
+}
+
+### Duplicate email (409)
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "organizationName": "Another Organization",
+  "name": "Roger Waltin",
+  "email": "ROGER@example.com",
+  "password": "a-long-secure-passphrase"
+}
+
+### Invalid short password (400)
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "organizationName": "Acme Corporation",
+  "name": "Roger Waltin",
+  "email": "roger2@example.com",
+  "password": "short"
+}
+
+### Role over-posting is rejected (400)
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "organizationName": "Acme Corporation",
+  "name": "Roger Waltin",
+  "email": "roger3@example.com",
+  "password": "a-long-secure-passphrase",
+  "role": "ADMIN"
+}

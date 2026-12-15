@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testDataSource } from '../test/test-data-source.js';
 import { configureApp } from './app.setup.js';
 import { AppModule } from './app.module.js';
+import { AuthService } from './auth/auth.service.js';
 import { ProjectsService } from './projects/projects.service.js';
 import { TasksService } from './tasks/tasks.service.js';
 
@@ -14,10 +15,12 @@ describe('request validation boundary', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
   const projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let app: INestApplication<App>;
+  let authService: { register: ReturnType<typeof vi.fn> };
   let projectsService: { createProject: ReturnType<typeof vi.fn> };
   let tasksService: { createTask: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    authService = { register: vi.fn() };
     projectsService = { createProject: vi.fn() };
     tasksService = { createTask: vi.fn() };
 
@@ -26,6 +29,8 @@ describe('request validation boundary', () => {
     })
       .overrideProvider(DataSource)
       .useValue(testDataSource)
+      .overrideProvider(AuthService)
+      .useValue(authService)
       .overrideProvider(ProjectsService)
       .useValue(projectsService)
       .overrideProvider(TasksService)
@@ -39,6 +44,38 @@ describe('request validation boundary', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it(
+    'rejects role over-posting during registration before calling the service',
+    async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({
+          organizationName: 'Acme Corporation',
+          name: 'Roger Waltin',
+          email: 'roger@example.com',
+          password: 'a-long-secure-passphrase',
+          role: 'ADMIN',
+        })
+        .expect(400);
+
+      expect(authService.register).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects passwords shorter than 12 characters during registration', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        organizationName: 'Acme Corporation',
+        name: 'Roger Waltin',
+        email: 'roger@example.com',
+        password: 'too-short',
+      })
+      .expect(400);
+
+    expect(authService.register).not.toHaveBeenCalled();
   });
 
   it('rejects invalid project DTO input before calling the project service', async () => {

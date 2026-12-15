@@ -6,6 +6,7 @@ import { databaseEntities } from '../../src/database/entities/index.js';
 import { InitialSchema1764585600000 } from '../../src/database/migrations/1764585600000-InitialSchema.js';
 import { PhaseThreeIntegrityConstraints1765238400000 } from '../../src/database/migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
 import { TaskFeedIndexes1765238401000 } from '../../src/database/migrations/1765238401000-TaskFeedIndexes.js';
+import { PhaseFourAuthFoundation1797244200000 } from '../../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 
 const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
@@ -25,6 +26,7 @@ export async function createMigratedTestDataSource(
       InitialSchema1764585600000,
       PhaseThreeIntegrityConstraints1765238400000,
       TaskFeedIndexes1765238401000,
+      PhaseFourAuthFoundation1797244200000,
     ],
     synchronize: false,
     installExtensions: false,

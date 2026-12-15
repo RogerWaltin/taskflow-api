@@ -19,8 +19,7 @@ async function bootstrap() {
       [
         'Interactive API documentation for TaskFlow.',
         '',
-        'Click Authorize and provide the X-Org-Id UUID before trying endpoints.',
-        'The organization header is currently used as the tenant context; it is not authentication.',
+        'Registration is public. Existing project and task routes still use X-Org-Id as a temporary tenant-context stand-in; it is not authentication.',
         '',
         'All routes are prefixed with /api/v1.',
       ].join('\n'),
@@ -39,6 +38,12 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
+  // The legacy API-key requirement is global for existing project/task routes,
+  // but registration is intentionally public.
+  const registrationOperation = document.paths['/api/v1/auth/register']?.post;
+  if (registrationOperation) {
+    delete registrationOperation.security;
+  }
 
   SwaggerModule.setup('docs', app, document, {
     swaggerOptions: {
