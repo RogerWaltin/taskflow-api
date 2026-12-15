@@ -25,7 +25,9 @@ export interface AccessTokenResult {
 export class AccessTokenService {
   constructor(private readonly configService: ConfigService) {}
 
-  issue(user: Pick<UserEntity, 'id' | 'organizationId' | 'role'>): AccessTokenResult {
+  issue(
+    user: Pick<UserEntity, 'id' | 'organizationId' | 'role'>,
+  ): AccessTokenResult {
     const secret = this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
     const expiresIn = this.configService.getOrThrow<number>(
       'JWT_ACCESS_TTL_SECONDS',
