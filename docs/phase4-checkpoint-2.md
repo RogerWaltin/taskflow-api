@@ -15,6 +15,10 @@ This checkpoint adds login and issues short-lived access tokens. Refresh-token s
 - Added fail-fast settings: `JWT_ACCESS_SECRET` (required, at least 32 characters), `JWT_ACCESS_TTL_SECONDS` (default 900), `JWT_ISSUER` (default `taskflow`), and `JWT_AUDIENCE` (default `taskflow-api`).
 - Updated the example environment file, Swagger public-route documentation, HTTP examples, and focused tests.
 
+## Token-signing implementation choice
+
+The token is currently assembled and signed with Node's built-in `crypto.createHmac('sha256', ...)`, rather than adding a JWT package dependency. This keeps the dependency set unchanged and keeps the signing logic in one small provider, but it means the application owns JWT serialization/signing details. The next checkpoint must verify tokens with HS256 explicitly pinned and validate issuer, audience, and expiry. Review this choice against the curriculum's `@nestjs/jwt` / `JwtService` guidance and record the final decision in ADR 0001 before Phase 4 sign-off.
+
 ## Deliberate boundaries
 
 - No refresh token is issued yet. Refresh-token signing, persistence, rotation, and reuse detection belong to the refresh-token checkpoint.
