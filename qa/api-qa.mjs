@@ -1,4 +1,3 @@
-/* global process, fetch */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

@@ -1,4 +1,3 @@
-/* global process, fetch, console */
 /* eslint-disable no-console */
 // Baseline HTTP reproduction for the Phase 1 remediation assignment.
 // Test artifact only: does not modify application code.

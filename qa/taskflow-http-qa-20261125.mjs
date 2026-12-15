@@ -1,4 +1,3 @@
-/* global process, fetch */
 // TaskFlow comprehensive HTTP QA run - 2026-11-25
 // Test artifact only: does not modify application code.
 import { randomUUID } from 'node:crypto';
