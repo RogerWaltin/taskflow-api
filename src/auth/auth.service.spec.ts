@@ -7,6 +7,7 @@ import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { AuthService } from './auth.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
+import { AccessTokenService } from './access-token.service.js';
 
 describe('AuthService.register', () => {
   const input = {
@@ -28,6 +29,7 @@ describe('AuthService.register', () => {
     save: ReturnType<typeof vi.fn>;
   };
   let passwordHasher: { hash: ReturnType<typeof vi.fn> };
+  let accessTokenService: { issue: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     organizationRepository = {
