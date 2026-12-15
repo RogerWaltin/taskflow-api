@@ -15,11 +15,20 @@ export const ARGON2ID_OPTIONS = {
 
 @Injectable()
 export class PasswordHasher {
+  private dummyHashPromise?: Promise<string>;
+
   hash(password: string): Promise<string> {
     return argon2.hash(password, ARGON2ID_OPTIONS);
   }
 
   verify(encodedHash: string, password: string): Promise<boolean> {
     return argon2.verify(encodedHash, password);
+  }
+
+  async verifyDummy(password: string): Promise<void> {
+    this.dummyHashPromise ??= this.hash(
+      'taskflow-dummy-password-that-is-never-used-for-an-account',
+    );
+    await this.verify(await this.dummyHashPromise, password);
   }
 }
