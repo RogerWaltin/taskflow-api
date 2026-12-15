@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { QueryFailedError, DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
@@ -6,9 +10,12 @@ import { randomUUID } from 'node:crypto';
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
+import { AccessTokenService } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
+import type { LoginDto } from './dto/login.dto.js';
+import type { AccessTokenResponseDto } from './dto/access-token-response.dto.js';
 
 interface PostgresConstraintError {
   code?: unknown;
@@ -42,6 +49,7 @@ export class AuthService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly passwordHasher: PasswordHasher,
+    private readonly accessTokenService: AccessTokenService,
   ) {}
 
   async register(input: RegisterDto): Promise<RegisterResponseDto> {
@@ -93,6 +101,7 @@ export class AuthService {
             organizationId: savedUser.organizationId,
             createdAt: savedUser.createdAt.toISOString(),
           },
+          ...this.accessTokenService.issue(savedUser),
         };
       });
     } catch (error) {
@@ -103,5 +112,32 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  async login(input: LoginDto): Promise<AccessTokenResponseDto> {
+    const email = input.email.trim().toLowerCase();
+    const user = await this.dataSource
+      .getRepository(UserEntity)
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.email = :email', { email })
+      .getOne();
+
+    if (!user) {
+      await this.passwordHasher.verifyDummy(input.password);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Verify even inactive accounts so they receive the same password work.
+    const passwordMatches = await this.passwordHasher.verify(
+      user.passwordHash,
+      input.password,
+    );
+
+    if (!passwordMatches || !user.isActive) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    return this.accessTokenService.issue(user);
   }
 }
