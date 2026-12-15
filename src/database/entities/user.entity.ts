@@ -46,7 +46,6 @@ export class UserEntity {
     name: 'password_hash',
     type: 'varchar',
     length: 255,
-    default: '!legacy-account-disabled!',
     select: false,
   })
   passwordHash!: string;
