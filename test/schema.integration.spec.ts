@@ -289,7 +289,13 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
       'users',
     ]);
     expect(columnsByTable.get('organizations')).toEqual(
-      expect.arrayContaining(['id', 'name', 'slug', 'created_at', 'updated_at']),
+      expect.arrayContaining([
+        'id',
+        'name',
+        'slug',
+        'created_at',
+        'updated_at',
+      ]),
     );
     expect(columnsByTable.get('users')).toEqual(
       expect.arrayContaining([

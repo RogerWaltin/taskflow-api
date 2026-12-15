@@ -4,9 +4,7 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * Adds account fields without rewriting earlier, already-applied migrations.
  * Legacy accounts are disabled and receive a non-usable password sentinel.
  */
-export class PhaseFourAuthFoundation1797244200000
-  implements MigrationInterface
-{
+export class PhaseFourAuthFoundation1797244200000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       ALTER TABLE organizations
