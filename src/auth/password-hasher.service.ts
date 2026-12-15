@@ -17,12 +17,13 @@ export const ARGON2ID_OPTIONS = {
 export class PasswordHasher implements OnModuleInit {
   private dummyHashPromise?: Promise<string>;
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     // Prepare this once at startup so the first unknown-email request does not
     // pay an extra hash-generation cost compared with later requests.
     this.dummyHashPromise ??= this.hash(
       'taskflow-dummy-password-that-is-never-used-for-an-account',
     );
+    await this.dummyHashPromise;
   }
 
   hash(password: string): Promise<string> {
