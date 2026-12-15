@@ -43,7 +43,7 @@ describe('AccessTokenService', () => {
       iss: 'taskflow',
       aud: 'taskflow-api',
     });
-    expect(payload.exp - payload.iat).toBe(900);
+    expect(payload.exp as number).toBe((payload.iat as number) + 900);
     expect(payload.jti).toEqual(expect.any(String));
 
     const expectedSignature = createHmac('sha256', settings.JWT_ACCESS_SECRET)
