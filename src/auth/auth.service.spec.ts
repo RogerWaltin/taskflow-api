@@ -1,4 +1,5 @@
-import { DataSource } from 'typeorm';
+import { ConflictException } from '@nestjs/common';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
@@ -86,6 +87,24 @@ describe('AuthService.register', () => {
     expect(result.user).not.toHaveProperty('passwordHash');
     expect(result.user.role).toBe(UserRole.ADMIN);
     expect(result.organization.slug).toMatch(/^acme-corporation-/);
+  });
+
+
+  it('maps the database email unique constraint violation to HTTP 409', async () => {
+    const driverError = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'users_email_uq',
+    });
+    const queryFailedError = new QueryFailedError(
+      'INSERT INTO users (email) VALUES ($1)',
+      ['roger@example.com'],
+      driverError,
+    );
+    transaction.mockRejectedValue(queryFailedError);
+
+    await expect(service.register(input)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 
   it('rejects an existing email before creating an organization', async () => {
