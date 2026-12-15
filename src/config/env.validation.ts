@@ -47,7 +47,7 @@ class EnvironmentVariables {
 
   @Type(() => Number)
   @IsInt()
-  @Min(60)
+  @Min(1)
   @Max(86400)
   JWT_ACCESS_TTL_SECONDS = 900;
 
