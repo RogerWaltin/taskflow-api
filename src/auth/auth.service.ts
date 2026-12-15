@@ -49,7 +49,7 @@ export class AuthService {
     const email = input.email.trim().toLowerCase();
     const passwordHash = await this.passwordHasher.hash(input.password);
     const slugBase = toSlugBase(input.organizationName) || 'organization';
-    const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+    const slug = `${slugBase}-${randomUUID()}`;
 
     try {
       return await this.dataSource.transaction(async (manager) => {
