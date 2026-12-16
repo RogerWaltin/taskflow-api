@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsEnum,
@@ -130,10 +131,19 @@ export function validateEnvironment(
 
   if (
     typeof validatedConfig.JWT_ACCESS_SECRET === 'string' &&
-    typeof validatedConfig.JWT_REFRESH_SECRET === 'string' &&
-    validatedConfig.JWT_ACCESS_SECRET === validatedConfig.JWT_REFRESH_SECRET
+    typeof validatedConfig.JWT_REFRESH_SECRET === 'string'
   ) {
-    messages.push('JWT_REFRESH_SECRET: must be different from JWT_ACCESS_SECRET');
+    const accessSecret = Buffer.from(validatedConfig.JWT_ACCESS_SECRET);
+    const refreshSecret = Buffer.from(validatedConfig.JWT_REFRESH_SECRET);
+    const secretsMatch =
+      accessSecret.length === refreshSecret.length &&
+      timingSafeEqual(accessSecret, refreshSecret);
+
+    if (secretsMatch) {
+      messages.push(
+        'JWT_REFRESH_SECRET: must be different from JWT_ACCESS_SECRET',
+      );
+    }
   }
 
   if (messages.length > 0) {
