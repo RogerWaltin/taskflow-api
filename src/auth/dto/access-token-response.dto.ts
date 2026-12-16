@@ -10,6 +10,9 @@ export class AccessTokenResponseDto {
   })
   accessToken!: string;
 
-  @ApiProperty({ example: 900, description: 'Access-token lifetime in seconds.' })
+  @ApiProperty({
+    example: 900,
+    description: 'Access-token lifetime in seconds.',
+  })
   expiresIn!: number;
 }
