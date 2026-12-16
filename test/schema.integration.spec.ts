@@ -287,6 +287,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     expect([...columnsByTable.keys()].sort()).toEqual([
       'organizations',
       'projects',
+      'refresh_tokens',
       'tasks',
       'users',
     ]);
@@ -323,6 +324,12 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         'next_task_number',
         'created_at',
         'updated_at',
+      ]),
+    );
+    expect(columnsByTable.get('refresh_tokens')).toEqual(
+      expect.arrayContaining([
+        'id', 'user_id', 'family_id', 'token_hash', 'expires_at',
+        'used_at', 'revoked_at', 'created_at',
       ]),
     );
     expect(columnsByTable.get('tasks')).toEqual(
