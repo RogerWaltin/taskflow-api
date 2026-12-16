@@ -9,10 +9,10 @@ Last reviewed: 2026-12-15
 ## Current position
 
 - **Current phase:** Phase 4 — Authentication and authorization.
-- **Current working unit:** Checkpoint 2 — login and access-token issuance.
-- **Current status:** Checkpoint 1 is merged. Checkpoint 2 is implemented on `phase4/checkpoint-2-login-access-tokens`; local build, lint, type-check, formatting, tests, and HTTP verification are still pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
-- **Current focus:** Pull and verify Checkpoint 2 locally, then review the implementation and token claims.
-- **Next action:** Run the verification commands in `docs/phase4-checkpoint-2.md`, fix any failures, and exercise the login/register scenarios before moving to Checkpoint 3.
+- **Current working unit:** Checkpoint 3 — JWT strategy, authentication guard, public routes, current-user decorator.
+- **Current status:** Checkpoints 1 and 2 are merged. Checkpoint 3 is implemented on `phase4/checkpoint-3-jwt-auth-guard`; local build, lint, type-check, formatting, tests, and HTTP verification are pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Pull and verify Checkpoint 3 locally, review JWT validation and the global guard, then exercise `/auth/me` with valid and invalid tokens.
+- **Next action:** Run the verification commands in `docs/phase4-checkpoint-3.md` and fix any failures before review or PR creation.
 
 ## Status definitions
 
@@ -649,3 +649,32 @@ Added public login and short-lived access-token issuance. Refresh-token signing/
 ### Next action
 
 Pull `phase4/checkpoint-2-login-access-tokens`, run the commands in `docs/phase4-checkpoint-2.md`, inspect the token claims/signature, and report failures before proceeding to Checkpoint 3.
+
+
+## Checkpoint — Phase 4 checkpoint 3: JWT validation and authentication guard
+
+### Scope
+
+Implemented on `phase4/checkpoint-3-jwt-auth-guard`: verify the short-lived HS256 access tokens issued in checkpoint 2; protect routes by default; mark registration and login public; expose verified identity through `@CurrentUser()`; and add `GET /api/v1/auth/me`.
+
+### Implemented
+
+- Extended `AccessTokenService` with strict three-part JWT parsing, HS256-only algorithm enforcement, HMAC signature verification using `timingSafeEqual`, and issuer/audience/issued-at/expiry/required-claim validation.
+- Added a global `JwtAuthGuard` through `APP_GUARD`. It reads `Authorization: Bearer`, attaches verified claims to `request.user`, and responds with 401 plus `WWW-Authenticate: Bearer` when credentials are missing or invalid.
+- Added `@Public()` metadata and used `Reflector.getAllAndOverride` to allow public handler/controller metadata to bypass the global guard.
+- Added `@CurrentUser()` to expose the verified token identity to the route handler.
+- Added `GET /api/v1/auth/me`, which reloads an active user using both the token subject and organization claims and returns an explicit safe profile mapping.
+- Added bearer-token Swagger documentation, HTTP examples, ADR 0001, checkpoint notes, and focused tests for token validation, guard behavior, and current-user lookup.
+- No new runtime dependency was introduced. The decision to extend the existing Node crypto JWT implementation instead of adding Passport/JWT packages is documented in `docs/adr/0001-access-token-validation.md`.
+
+### Verification status
+
+- Source changes and focused test files have been written to the feature branch.
+- No local tests, lint, type-check, formatting check, build, E2E suite, database-backed test, or live HTTP request was executed in this remote editing session.
+- Do not mark Checkpoint 3 tested or demonstrated until the local commands and HTTP scenarios in `docs/phase4-checkpoint-3.md` pass.
+- Existing project/task routes still use their temporary `X-Org-Id` context. Role guards, `@Roles()`, ownership policies, refresh-token rotation, logout, and rate limiting remain later checkpoint scope.
+- Phase 3 remains not formally signed off.
+
+### Next action
+
+Pull this branch locally and run the complete verification commands in `docs/phase4-checkpoint-3.md`. Review the verifier and guard behavior, then exercise `GET /auth/me` with missing, valid, tampered, and expired tokens.
