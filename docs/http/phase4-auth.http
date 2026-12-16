@@ -1,4 +1,5 @@
 @baseUrl = http://localhost:3000
+@accessToken = paste-access-token-here
 
 ### Register an organization and its first ADMIN (201)
 # Returns the safe organization/user profile and a short-lived access token.
@@ -20,6 +21,13 @@ Content-Type: application/json
   "email": "roger@example.com",
   "password": "a-long-secure-passphrase"
 }
+
+### Current authenticated user (200)
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{accessToken}}
+
+### Current user without a token (401; WWW-Authenticate: Bearer)
+GET {{baseUrl}}/api/v1/auth/me
 
 ### Wrong password (401)
 POST {{baseUrl}}/api/v1/auth/login
