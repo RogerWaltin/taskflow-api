@@ -17,11 +17,18 @@ export class RefreshTokenSessions1797330600000 implements MigrationInterface {
           REFERENCES users(id) ON DELETE CASCADE
       )
     `);
-    await queryRunner.query('CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens(user_id)');
-    await queryRunner.query('CREATE INDEX refresh_tokens_family_id_idx ON refresh_tokens(family_id)');
+
+    await queryRunner.query(
+      'CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens(user_id)',
+    );
+    await queryRunner.query(
+      'CREATE INDEX refresh_tokens_family_id_idx ON refresh_tokens(family_id)',
+    );
   }
 
   async down(_queryRunner: QueryRunner): Promise<void> {
-    throw new Error('RefreshTokenSessions is forward-only; create a new migration to change this schema.');
+    throw new Error(
+      'RefreshTokenSessions is forward-only; create a new migration to change this schema.',
+    );
   }
 }
