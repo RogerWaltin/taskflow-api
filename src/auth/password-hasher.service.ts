@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
 /**
@@ -14,12 +14,30 @@ export const ARGON2ID_OPTIONS = {
 } as const;
 
 @Injectable()
-export class PasswordHasher {
+export class PasswordHasher implements OnModuleInit {
+  private dummyHashPromise?: Promise<string>;
+
+  async onModuleInit(): Promise<void> {
+    // Prepare this once at startup so the first unknown-email request does not
+    // pay an extra hash-generation cost compared with later requests.
+    this.dummyHashPromise ??= this.hash(
+      'taskflow-dummy-password-that-is-never-used-for-an-account',
+    );
+    await this.dummyHashPromise;
+  }
+
   hash(password: string): Promise<string> {
     return argon2.hash(password, ARGON2ID_OPTIONS);
   }
 
   verify(encodedHash: string, password: string): Promise<boolean> {
     return argon2.verify(encodedHash, password);
+  }
+
+  async verifyDummy(password: string): Promise<void> {
+    this.dummyHashPromise ??= this.hash(
+      'taskflow-dummy-password-that-is-never-used-for-an-account',
+    );
+    await this.verify(await this.dummyHashPromise, password);
   }
 }

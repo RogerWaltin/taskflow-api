@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '../../users/user-role.enum.js';
+import { AccessTokenResponseDto } from './access-token-response.dto.js';
 
-export class RegisterResponseDto {
+export class RegisterResponseDto extends AccessTokenResponseDto {
   @ApiProperty({
     example: {
       id: '8f2c2b2b-7e91-4cb6-91c2-3e7a9b0d1f21',
