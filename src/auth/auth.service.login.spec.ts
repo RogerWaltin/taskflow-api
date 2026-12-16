@@ -6,6 +6,7 @@ import { UserRole } from '../users/user-role.enum.js';
 import { AuthService } from './auth.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
+import { RefreshTokenService } from './refresh-token.service.js';
 
 describe('AuthService.login', () => {
   const input = {
@@ -20,6 +21,7 @@ describe('AuthService.login', () => {
   let verify: ReturnType<typeof vi.fn>;
   let verifyDummy: ReturnType<typeof vi.fn>;
   let issue: ReturnType<typeof vi.fn>;
+  let saveRefresh: ReturnType<typeof vi.fn>;
 
   const activeUser = {
     id: '22222222-2222-4222-8222-222222222222',
@@ -36,9 +38,11 @@ describe('AuthService.login', () => {
     where = vi.fn().mockReturnThis();
     addSelect = vi.fn().mockReturnThis();
     const queryBuilder = { addSelect, where, getOne };
-    const repository = {
+    saveRefresh = vi.fn().mockResolvedValue(undefined);
+    const userRepository = {
       createQueryBuilder: vi.fn().mockReturnValue(queryBuilder),
     };
+    const refreshRepository = { save: saveRefresh };
 
     verify = vi.fn().mockResolvedValue(true);
     verifyDummy = vi.fn().mockResolvedValue(undefined);
@@ -50,18 +54,30 @@ describe('AuthService.login', () => {
 
     service = new AuthService(
       {
-        getRepository: vi.fn().mockReturnValue(repository),
+        getRepository: vi.fn((entity: unknown) =>
+          entity === undefined ? userRepository : refreshRepository,
+        ),
       } as unknown as DataSource,
       { verify, verifyDummy } as unknown as PasswordHasher,
       { issue } as unknown as AccessTokenService,
+      {
+        issue: vi.fn().mockReturnValue({
+          id: '33333333-3333-4333-8333-333333333333',
+          familyId: '44444444-4444-4444-8444-444444444444',
+          token: 'signed-refresh-token',
+          expiresAt: new Date('2026-12-21T10:00:00.000Z'),
+        }),
+        hash: vi.fn().mockReturnValue('a'.repeat(64)),
+      } as unknown as RefreshTokenService,
     );
   });
 
-  it('normalizes email, verifies the stored hash, and issues an access token', async () => {
-    await expect(service.login(input)).resolves.toEqual({
+  it('normalizes email, verifies the stored hash, and issues a token pair', async () => {
+    await expect(service.login(input)).resolves.toMatchObject({
       tokenType: 'Bearer',
       accessToken: 'signed-access-token',
       expiresIn: 900,
+      refreshToken: 'signed-refresh-token',
     });
 
     expect(where).toHaveBeenCalledWith('user.email = :email', {
@@ -73,6 +89,7 @@ describe('AuthService.login', () => {
       input.password,
     );
     expect(issue).toHaveBeenCalledWith(activeUser);
+    expect(saveRefresh).toHaveBeenCalledTimes(1);
     expect(verifyDummy).not.toHaveBeenCalled();
   });
 
