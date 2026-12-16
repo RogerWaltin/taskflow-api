@@ -264,25 +264,27 @@ export class AuthService {
   }
 
   async logout(input: RefreshTokenDto): Promise<void> {
+    let claims;
     try {
-      const claims = this.refreshTokenService.verify(input.refreshToken);
-      const stored = await this.dataSource
-        .getRepository(RefreshTokenEntity)
-        .findOneBy({
-          id: claims.jti,
-          userId: claims.sub,
-          familyId: claims.fam,
-        });
-
-      if (
-        stored &&
-        this.refreshTokenService.matches(input.refreshToken, stored.tokenHash)
-      ) {
-        await this.revokeFamily(stored.familyId);
-      }
+      claims = this.refreshTokenService.verify(input.refreshToken);
     } catch {
-      // Logout is intentionally idempotent: invalid, unknown, and already
-      // revoked tokens all receive the same 204 response.
+      // Invalid tokens are indistinguishable from unknown sessions at logout.
+      return;
+    }
+
+    const stored = await this.dataSource
+      .getRepository(RefreshTokenEntity)
+      .findOneBy({
+        id: claims.jti,
+        userId: claims.sub,
+        familyId: claims.fam,
+      });
+
+    if (
+      stored &&
+      this.refreshTokenService.matches(input.refreshToken, stored.tokenHash)
+    ) {
+      await this.revokeFamily(stored.familyId);
     }
   }
 
