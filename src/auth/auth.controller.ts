@@ -55,7 +55,9 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Rotate a refresh token and issue a new token pair' })
+  @ApiOperation({
+    summary: 'Rotate a refresh token and issue a new token pair',
+  })
   @ApiOkResponse({ type: AccessTokenResponseDto })
   refresh(@Body() input: RefreshTokenDto): Promise<AccessTokenResponseDto> {
     return this.authService.refresh(input);

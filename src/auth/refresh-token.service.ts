@@ -32,14 +32,9 @@ interface JwtHeader {
 export class RefreshTokenService {
   constructor(private readonly config: ConfigService) {}
 
-  issue(
-    userId: string,
-    familyId = randomUUID(),
-  ): IssuedRefreshToken {
+  issue(userId: string, familyId: string = randomUUID()): IssuedRefreshToken {
     const id = randomUUID();
-    const expiresIn = this.config.getOrThrow<number>(
-      'JWT_REFRESH_TTL_SECONDS',
-    );
+    const expiresIn = this.config.getOrThrow<number>('JWT_REFRESH_TTL_SECONDS');
     const now = Math.floor(Date.now() / 1000);
     const payload: RefreshTokenPayload = {
       sub: userId,
@@ -133,8 +128,7 @@ export class RefreshTokenService {
     const expected = Buffer.from(storedHash, 'hex');
 
     return (
-      actual.length === expected.length &&
-      timingSafeEqual(actual, expected)
+      actual.length === expected.length && timingSafeEqual(actual, expected)
     );
   }
 

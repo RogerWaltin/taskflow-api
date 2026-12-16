@@ -57,7 +57,13 @@ describe('AuthService.login', () => {
     service = new AuthService(
       {
         getRepository: vi.fn((entity: unknown) =>
-          entity === UserEntity ? userRepository : entity === RefreshTokenEntity ? refreshRepository : (() => { throw new Error('Unexpected repository'); })(),
+          entity === UserEntity
+            ? userRepository
+            : entity === RefreshTokenEntity
+              ? refreshRepository
+              : (() => {
+                  throw new Error('Unexpected repository');
+                })(),
         ),
       } as unknown as DataSource,
       { verify, verifyDummy } as unknown as PasswordHasher,

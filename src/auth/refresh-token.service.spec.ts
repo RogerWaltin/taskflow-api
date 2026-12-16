@@ -30,7 +30,9 @@ describe('RefreshTokenService', () => {
     });
     expect(issued.expiresAt.getTime()).toBe(claims.exp * 1000);
     expect(service.hash(issued.token)).toHaveLength(64);
-    expect(service.matches(issued.token, service.hash(issued.token))).toBe(true);
+    expect(service.matches(issued.token, service.hash(issued.token))).toBe(
+      true,
+    );
   });
 
   it('rejects a token signed with another secret', () => {
@@ -44,9 +46,7 @@ describe('RefreshTokenService', () => {
     };
     const verifier = new RefreshTokenService(otherConfig as never);
 
-    expect(() => verifier.verify(issued.token)).toThrow(
-      UnauthorizedException,
-    );
+    expect(() => verifier.verify(issued.token)).toThrow(UnauthorizedException);
   });
 
   it('rejects tampering and never accepts an access-token algorithm', () => {

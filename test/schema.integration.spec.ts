@@ -328,8 +328,14 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     );
     expect(columnsByTable.get('refresh_tokens')).toEqual(
       expect.arrayContaining([
-        'id', 'user_id', 'family_id', 'token_hash', 'expires_at',
-        'used_at', 'revoked_at', 'created_at',
+        'id',
+        'user_id',
+        'family_id',
+        'token_hash',
+        'expires_at',
+        'used_at',
+        'revoked_at',
+        'created_at',
       ]),
     );
     expect(columnsByTable.get('tasks')).toEqual(

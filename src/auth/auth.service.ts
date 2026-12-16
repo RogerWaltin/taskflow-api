@@ -11,9 +11,15 @@ import { OrganizationEntity } from '../database/entities/organization.entity.js'
 import { RefreshTokenEntity } from '../database/entities/refresh-token.entity.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
-import { AccessTokenService, type AccessTokenPayload } from './access-token.service.js';
+import {
+  AccessTokenService,
+  type AccessTokenPayload,
+} from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
-import { RefreshTokenService, type RefreshTokenPayload } from './refresh-token.service.js';
+import {
+  RefreshTokenService,
+  type RefreshTokenPayload,
+} from './refresh-token.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -318,9 +324,8 @@ export class AuthService {
   }
 
   private async revokeFamily(familyId: string): Promise<void> {
-    await this.dataSource.getRepository(RefreshTokenEntity).update(
-      { familyId, revokedAt: IsNull() },
-      { revokedAt: new Date() },
-    );
+    await this.dataSource
+      .getRepository(RefreshTokenEntity)
+      .update({ familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 }

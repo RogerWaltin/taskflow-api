@@ -3,7 +3,6 @@ import { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RefreshTokenEntity } from '../database/entities/refresh-token.entity.js';
-import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthService } from './auth.service.js';
@@ -103,7 +102,11 @@ describe('AuthService refresh-token lifecycle', () => {
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(updateToken).toHaveBeenCalledWith(
-      { id: storedToken.id, usedAt: expect.anything(), revokedAt: expect.anything() },
+      {
+        id: storedToken.id,
+        usedAt: expect.anything(),
+        revokedAt: expect.anything(),
+      },
       { usedAt: expect.any(Date) },
     );
     expect(saveToken).toHaveBeenCalledWith(
@@ -141,7 +144,11 @@ describe('AuthService refresh-token lifecycle', () => {
 
     expect(updateToken).toHaveBeenNthCalledWith(
       1,
-      { id: storedToken.id, usedAt: expect.anything(), revokedAt: expect.anything() },
+      {
+        id: storedToken.id,
+        usedAt: expect.anything(),
+        revokedAt: expect.anything(),
+      },
       { usedAt: expect.any(Date) },
     );
     expect(updateToken).toHaveBeenNthCalledWith(

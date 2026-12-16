@@ -29,7 +29,12 @@ export class RefreshTokenEntity {
   @Column({ name: 'expires_at', type: 'timestamptz', precision: 3 })
   expiresAt!: Date;
 
-  @Column({ name: 'used_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'used_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   usedAt!: Date | null;
 
   @Column({

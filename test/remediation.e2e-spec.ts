@@ -3,15 +3,17 @@ import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder } from './test-app.js';
+import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
 
 describe('Phase 1 bug remediation (e2e)', () => {
   const orgA = '33333333-3333-4333-8333-333333333333';
   const orgB = '44444444-4444-4444-8444-444444444444';
   const otherId = '55555555-5555-4555-8555-555555555555';
   let app: INestApplication<App>;
+  let authorization: string;
 
-  const api = () => request(app.getHttpServer());
+  const api = () =>
+    request.agent(app.getHttpServer()).set('Authorization', authorization);
 
   async function createProject(
     org: string,
@@ -49,6 +51,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
     app = moduleFixture.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
+    authorization = issueTestAuthorization(app);
   });
 
   afterEach(async () => {

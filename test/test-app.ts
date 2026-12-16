@@ -1,7 +1,10 @@
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 
 import { AppModule } from '../src/app.module.js';
+import { AccessTokenService } from '../src/auth/access-token.service.js';
+import { UserRole } from '../src/users/user-role.enum.js';
 import { UnitOfWork } from '../src/database/unit-of-work.js';
 import { ProjectsRepository } from '../src/projects/repositories/projects.repository.js';
 import { InMemoryProjectsRepository } from '../src/projects/repositories/projects.repository.memory.js';
@@ -15,6 +18,21 @@ import { testDataSource } from './test-data-source.js';
  * modules bind PostgreSQL repositories, so both the DataSource and repository
  * tokens are replaced here to keep these tests independent of a live database.
  */
+/**
+ * Issues a real access token (same HMAC verification the JwtAuthGuard runs)
+ * for suites that predate the global guard. Projects/tasks controllers scope
+ * by the X-Org-Id header, so the token's org claim only has to be well-formed;
+ * pair the returned header with the per-request X-Org-Id each test already sets.
+ */
+export function issueTestAuthorization(app: INestApplication): string {
+  const { accessToken } = app.get(AccessTokenService).issue({
+    id: '22222222-2222-4222-8222-222222222222',
+    organizationId: '11111111-1111-4111-8111-111111111111',
+    role: UserRole.MEMBER,
+  });
+  return `Bearer ${accessToken}`;
+}
+
 export function createTestModuleBuilder() {
   // The unit of work and both repository tokens must point at the same
   // in-memory instances so a transaction callback sees the same data as the

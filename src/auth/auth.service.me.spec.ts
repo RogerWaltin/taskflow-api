@@ -31,7 +31,9 @@ describe('AuthService.getCurrentUser', () => {
     };
     const findOneBy = vi.fn().mockResolvedValue(user);
     const service = new AuthService(
-      { getRepository: vi.fn().mockReturnValue({ findOneBy }) } as unknown as DataSource,
+      {
+        getRepository: vi.fn().mockReturnValue({ findOneBy }),
+      } as unknown as DataSource,
       {} as PasswordHasher,
       {} as AccessTokenService,
       {} as RefreshTokenService,
@@ -55,7 +57,9 @@ describe('AuthService.getCurrentUser', () => {
   it('rejects an inactive or missing account', async () => {
     const findOneBy = vi.fn().mockResolvedValue(null);
     const service = new AuthService(
-      { getRepository: vi.fn().mockReturnValue({ findOneBy }) } as unknown as DataSource,
+      {
+        getRepository: vi.fn().mockReturnValue({ findOneBy }),
+      } as unknown as DataSource,
       {} as PasswordHasher,
       {} as AccessTokenService,
       {} as RefreshTokenService,

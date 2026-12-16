@@ -16,6 +16,7 @@ import {
   truncateAllTables,
 } from './support/repository-test-database.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
+import { issueTestAuthorization } from './test-app.js';
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL;
 const safeTestDatabase = databaseTestUrl
@@ -38,8 +39,10 @@ describe.skipIf(!safeTestDatabase)(
 
     let app: INestApplication<App>;
     let dataSource: DataSource;
+    let authorization: string;
 
-    const api = () => request(app.getHttpServer());
+    const api = () =>
+      request.agent(app.getHttpServer()).set('Authorization', authorization);
 
     beforeAll(async () => {
       dataSource = await createMigratedTestDataSource(
@@ -56,6 +59,7 @@ describe.skipIf(!safeTestDatabase)(
       app = module.createNestApplication({ bodyParser: false });
       configureApp(app);
       await app.init();
+      authorization = issueTestAuthorization(app);
     });
 
     afterAll(async () => {
@@ -655,13 +659,16 @@ describe.skipIf(!safeTestDatabase)(
 
       const originalToken = registration.body.refreshToken as string;
       const responses = await Promise.all([
-        api().post('/api/v1/auth/refresh').send({ refreshToken: originalToken }),
-        api().post('/api/v1/auth/refresh').send({ refreshToken: originalToken }),
+        api()
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: originalToken }),
+        api()
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: originalToken }),
       ]);
 
       expect(responses.map((response) => response.status).sort()).toEqual([
-        200,
-        401,
+        200, 401,
       ]);
 
       const winner = responses.find((response) => response.status === 200);
@@ -703,6 +710,5 @@ describe.skipIf(!safeTestDatabase)(
         .send({ refreshToken: 'not-a-valid-token' })
         .expect(204);
     });
-
   },
 );

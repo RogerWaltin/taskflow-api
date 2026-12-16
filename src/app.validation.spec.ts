@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testDataSource } from '../test/test-data-source.js';
 import { configureApp } from './app.setup.js';
 import { AppModule } from './app.module.js';
+import { AccessTokenService } from './auth/access-token.service.js';
 import { AuthService } from './auth/auth.service.js';
+import { UserRole } from './users/user-role.enum.js';
 import { ProjectsService } from './projects/projects.service.js';
 import { TasksService } from './tasks/tasks.service.js';
 
@@ -18,6 +20,7 @@ describe('request validation boundary', () => {
   let authService: { register: ReturnType<typeof vi.fn> };
   let projectsService: { createProject: ReturnType<typeof vi.fn> };
   let tasksService: { createTask: ReturnType<typeof vi.fn> };
+  let authorization: string;
 
   beforeEach(async () => {
     authService = { register: vi.fn() };
@@ -36,6 +39,15 @@ describe('request validation boundary', () => {
       .overrideProvider(TasksService)
       .useValue(tasksService)
       .compile();
+
+    // The global JwtAuthGuard runs before the validation pipe, so protected
+    // routes need a valid Bearer token to reach DTO validation (401 otherwise).
+    const { accessToken } = module.get(AccessTokenService).issue({
+      id: '22222222-2222-4222-8222-222222222222',
+      organizationId: orgId,
+      role: UserRole.MEMBER,
+    });
+    authorization = `Bearer ${accessToken}`;
 
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);
@@ -78,6 +90,7 @@ describe('request validation boundary', () => {
   it('rejects invalid project DTO input before calling the project service', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/projects')
+      .set('Authorization', authorization)
       .set('X-Org-Id', orgId)
       .send({ key: 'T', name: 'Invalid key' })
       .expect(400);
@@ -88,6 +101,7 @@ describe('request validation boundary', () => {
   it('rejects invalid task DTO input before calling the task service', async () => {
     await request(app.getHttpServer())
       .post(`/api/v1/projects/${projectId}/tasks`)
+      .set('Authorization', authorization)
       .set('X-Org-Id', orgId)
       .send({ title: '', unknown: true })
       .expect(400);

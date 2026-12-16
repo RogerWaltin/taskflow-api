@@ -38,11 +38,15 @@ describe('environment validation', () => {
   it('rejects missing or short token secrets', () => {
     const withoutAccessSecret: Record<string, unknown> = { ...baseConfig };
     delete withoutAccessSecret.JWT_ACCESS_SECRET;
-    expect(() => validateEnvironment(withoutAccessSecret)).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() => validateEnvironment(withoutAccessSecret)).toThrow(
+      /JWT_ACCESS_SECRET/,
+    );
 
     const withoutRefreshSecret: Record<string, unknown> = { ...baseConfig };
     delete withoutRefreshSecret.JWT_REFRESH_SECRET;
-    expect(() => validateEnvironment(withoutRefreshSecret)).toThrow(/JWT_REFRESH_SECRET/);
+    expect(() => validateEnvironment(withoutRefreshSecret)).toThrow(
+      /JWT_REFRESH_SECRET/,
+    );
 
     expect(() =>
       validateEnvironment({ ...baseConfig, JWT_REFRESH_SECRET: 'too-short' }),
@@ -61,7 +65,9 @@ describe('environment validation', () => {
   it('rejects a missing DATABASE_URL', () => {
     const withoutDatabaseUrl: Record<string, unknown> = { ...baseConfig };
     delete withoutDatabaseUrl.DATABASE_URL;
-    expect(() => validateEnvironment(withoutDatabaseUrl)).toThrow(/DATABASE_URL/);
+    expect(() => validateEnvironment(withoutDatabaseUrl)).toThrow(
+      /DATABASE_URL/,
+    );
   });
 
   it('rejects non-PostgreSQL and malformed connection URLs', () => {
@@ -88,7 +94,8 @@ describe('environment validation', () => {
         ...baseConfig,
         DATABASE_URL: 'mysql://taskflow:super-secret@localhost/taskflow',
         JWT_ACCESS_SECRET: 'this-is-a-secret-that-should-never-be-printed',
-        JWT_REFRESH_SECRET: 'this-is-another-secret-that-should-never-be-printed',
+        JWT_REFRESH_SECRET:
+          'this-is-another-secret-that-should-never-be-printed',
       });
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
@@ -96,7 +103,11 @@ describe('environment validation', () => {
 
     expect(message).toMatch(/DATABASE_URL/);
     expect(message).not.toContain('super-secret');
-    expect(message).not.toContain('this-is-a-secret-that-should-never-be-printed');
-    expect(message).not.toContain('this-is-another-secret-that-should-never-be-printed');
+    expect(message).not.toContain(
+      'this-is-a-secret-that-should-never-be-printed',
+    );
+    expect(message).not.toContain(
+      'this-is-another-secret-that-should-never-be-printed',
+    );
   });
 });
