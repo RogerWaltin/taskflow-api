@@ -266,7 +266,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     );
   });
 
-  it('creates the four tenant-owned tables and their columns', async () => {
+  it('creates the tenant and refresh-session tables with their columns', async () => {
     const rows = await dataSource.query<
       { table_name: string; column_name: string }[]
     >(`
