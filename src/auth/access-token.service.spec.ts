@@ -13,8 +13,10 @@ describe('AccessTokenService', () => {
       JWT_ISSUER: 'taskflow',
       JWT_AUDIENCE: 'taskflow-api',
     };
+    type SettingsKey = keyof typeof settings;
     const configService = {
-      getOrThrow: (key: string) => settings[key],
+      getOrThrow: <T = unknown>(key: string) =>
+        settings[key as SettingsKey] as T,
     };
     const service = new AccessTokenService(configService as never);
 
