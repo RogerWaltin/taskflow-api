@@ -1,13 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
+import { UserRole } from '../users/user-role.enum.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 
 export interface AccessTokenPayload {
   sub: string;
   org: string;
-  role: string;
+  role: UserRole;
   iss: string;
   aud: string;
   iat: number;
@@ -19,6 +20,11 @@ export interface AccessTokenResult {
   tokenType: 'Bearer';
   accessToken: string;
   expiresIn: number;
+}
+
+interface JwtHeader {
+  alg?: unknown;
+  typ?: unknown;
 }
 
 @Injectable()
@@ -60,7 +66,72 @@ export class AccessTokenService {
     };
   }
 
+  verify(token: string): AccessTokenPayload {
+    try {
+      if (token.length > 8192) {
+        throw new Error('Token is too large');
+      }
+
+      const parts = token.split('.');
+      if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
+        throw new Error('Malformed token');
+      }
+
+      const [encodedHeader, encodedPayload, suppliedSignature] = parts;
+      const header = this.decode<JwtHeader>(encodedHeader);
+      if (header.alg !== 'HS256' || header.typ !== 'JWT') {
+        throw new Error('Unsupported token algorithm or type');
+      }
+
+      const secret = this.configService.getOrThrow<string>(
+        'JWT_ACCESS_SECRET',
+      );
+      const expectedSignature = createHmac('sha256', secret)
+        .update(`${encodedHeader}.${encodedPayload}`)
+        .digest();
+      const actualSignature = Buffer.from(suppliedSignature, 'base64url');
+
+      if (
+        actualSignature.length !== expectedSignature.length ||
+        !timingSafeEqual(actualSignature, expectedSignature)
+      ) {
+        throw new Error('Invalid token signature');
+      }
+
+      const payload = this.decode<Partial<AccessTokenPayload>>(encodedPayload);
+      const issuer = this.configService.getOrThrow<string>('JWT_ISSUER');
+      const audience = this.configService.getOrThrow<string>('JWT_AUDIENCE');
+      const now = Math.floor(Date.now() / 1000);
+
+      if (
+        typeof payload.sub !== 'string' ||
+        typeof payload.org !== 'string' ||
+        !Object.values(UserRole).includes(payload.role as UserRole) ||
+        typeof payload.jti !== 'string' ||
+        typeof payload.iat !== 'number' ||
+        !Number.isInteger(payload.iat) ||
+        typeof payload.exp !== 'number' ||
+        !Number.isInteger(payload.exp) ||
+        payload.iss !== issuer ||
+        payload.aud !== audience ||
+        payload.iat > now ||
+        payload.exp <= now ||
+        payload.exp <= payload.iat
+      ) {
+        throw new Error('Invalid or expired token claims');
+      }
+
+      return payload as AccessTokenPayload;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired access token');
+    }
+  }
+
   private encode(value: object): string {
     return Buffer.from(JSON.stringify(value)).toString('base64url');
+  }
+
+  private decode<T>(value: string): T {
+    return JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as T;
   }
 }
