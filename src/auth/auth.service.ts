@@ -13,7 +13,7 @@ import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { AccessTokenService, type AccessTokenPayload } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
-import { RefreshTokenService } from './refresh-token.service.js';
+import { RefreshTokenService, type RefreshTokenPayload } from './refresh-token.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -264,7 +264,7 @@ export class AuthService {
   }
 
   async logout(input: RefreshTokenDto): Promise<void> {
-    let claims;
+    let claims: RefreshTokenPayload;
     try {
       claims = this.refreshTokenService.verify(input.refreshToken);
     } catch {
