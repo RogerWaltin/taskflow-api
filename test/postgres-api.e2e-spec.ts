@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -604,5 +605,104 @@ describe.skipIf(!safeTestDatabase)(
         .set('X-Org-Id', orgA)
         .expect(409);
     });
+
+    it('rotates refresh tokens, detects replay, and revokes the entire family', async () => {
+      const unique = randomUUID();
+      const registration = await api()
+        .post('/api/v1/auth/register')
+        .send({
+          organizationName: `Refresh Org ${unique}`,
+          name: 'Refresh Test User',
+          email: `refresh-${unique}@example.com`,
+          password: 'a-long-secure-passphrase',
+        })
+        .expect(201);
+
+      expect(registration.body).toHaveProperty('accessToken');
+      expect(registration.body).toHaveProperty('refreshToken');
+      expect(registration.body.user).not.toHaveProperty('passwordHash');
+
+      const firstRefresh = registration.body.refreshToken as string;
+      const rotated = await api()
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: firstRefresh })
+        .expect(200);
+
+      expect(rotated.body.refreshToken).not.toBe(firstRefresh);
+
+      await api()
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: firstRefresh })
+        .expect(401);
+
+      await api()
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: rotated.body.refreshToken })
+        .expect(401);
+    });
+
+    it('allows only one concurrent refresh and revokes the winning replacement', async () => {
+      const unique = randomUUID();
+      const registration = await api()
+        .post('/api/v1/auth/register')
+        .send({
+          organizationName: `Concurrent Refresh Org ${unique}`,
+          name: 'Concurrent Refresh User',
+          email: `concurrent-refresh-${unique}@example.com`,
+          password: 'a-long-secure-passphrase',
+        })
+        .expect(201);
+
+      const originalToken = registration.body.refreshToken as string;
+      const responses = await Promise.all([
+        api().post('/api/v1/auth/refresh').send({ refreshToken: originalToken }),
+        api().post('/api/v1/auth/refresh').send({ refreshToken: originalToken }),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([
+        200,
+        401,
+      ]);
+
+      const winner = responses.find((response) => response.status === 200);
+      expect(winner?.body.refreshToken).toBeTruthy();
+
+      await api()
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: winner?.body.refreshToken })
+        .expect(401);
+    });
+
+    it('makes logout idempotent and invalidates the refresh family', async () => {
+      const unique = randomUUID();
+      const registration = await api()
+        .post('/api/v1/auth/register')
+        .send({
+          organizationName: `Logout Org ${unique}`,
+          name: 'Logout Test User',
+          email: `logout-${unique}@example.com`,
+          password: 'a-long-secure-passphrase',
+        })
+        .expect(201);
+
+      const refreshToken = registration.body.refreshToken as string;
+      await api()
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken })
+        .expect(204);
+      await api()
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken })
+        .expect(204);
+      await api()
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken })
+        .expect(401);
+      await api()
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken: 'not-a-valid-token' })
+        .expect(204);
+    });
+
   },
 );
