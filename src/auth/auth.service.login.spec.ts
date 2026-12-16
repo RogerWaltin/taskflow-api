@@ -3,6 +3,8 @@ import { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserRole } from '../users/user-role.enum.js';
+import { UserEntity } from '../database/entities/user.entity.js';
+import { RefreshTokenEntity } from '../database/entities/refresh-token.entity.js';
 import { AuthService } from './auth.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
@@ -55,7 +57,7 @@ describe('AuthService.login', () => {
     service = new AuthService(
       {
         getRepository: vi.fn((entity: unknown) =>
-          entity === undefined ? userRepository : refreshRepository,
+          entity === UserEntity ? userRepository : entity === RefreshTokenEntity ? refreshRepository : (() => { throw new Error('Unexpected repository'); })(),
         ),
       } as unknown as DataSource,
       { verify, verifyDummy } as unknown as PasswordHasher,
