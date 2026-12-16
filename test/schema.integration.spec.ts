@@ -273,7 +273,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
       SELECT table_name, column_name
       FROM information_schema.columns
       WHERE table_schema = current_schema()
-        AND table_name IN ('organizations', 'users', 'projects', 'tasks')
+        AND table_name IN ('organizations', 'users', 'projects', 'tasks', 'refresh_tokens')
       ORDER BY table_name, ordinal_position
     `);
 
