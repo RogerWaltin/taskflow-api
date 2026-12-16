@@ -14,6 +14,7 @@ import { InitialSchema1764585600000 } from '../src/database/migrations/176458560
 import { PhaseThreeIntegrityConstraints1765238400000 } from '../src/database/migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
 import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238401000-TaskFeedIndexes.js';
 import { PhaseFourAuthFoundation1797244200000 } from '../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
+import { RefreshTokenSessions1797330600000 } from '../src/database/migrations/1797330600000-RefreshTokenSessions.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -242,6 +243,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         PhaseThreeIntegrityConstraints1765238400000,
         TaskFeedIndexes1765238401000,
         PhaseFourAuthFoundation1797244200000,
+        RefreshTokenSessions1797330600000,
       ],
       synchronize: false,
       installExtensions: false,
@@ -260,7 +262,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE TABLE tasks, projects, users, organizations CASCADE',
+      'TRUNCATE TABLE refresh_tokens, tasks, projects, users, organizations CASCADE',
     );
   });
 
