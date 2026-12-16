@@ -3,11 +3,13 @@ import { DataSource, QueryFailedError } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
+import { RefreshTokenEntity } from '../database/entities/refresh-token.entity.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { AuthService } from './auth.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import { AccessTokenService } from './access-token.service.js';
+import { RefreshTokenService } from './refresh-token.service.js';
 
 describe('AuthService.register', () => {
   const input = {
@@ -28,8 +30,16 @@ describe('AuthService.register', () => {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
   };
+  let refreshRepository: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
   let passwordHasher: { hash: ReturnType<typeof vi.fn> };
   let accessTokenService: { issue: ReturnType<typeof vi.fn> };
+  let refreshTokenService: {
+    issue: ReturnType<typeof vi.fn>;
+    hash: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     organizationRepository = {
@@ -48,11 +58,16 @@ describe('AuthService.register', () => {
         createdAt: new Date('2026-12-14T10:00:00.000Z'),
       })),
     };
+    refreshRepository = {
+      create: vi.fn((value) => value),
+      save: vi.fn(async (value) => value),
+    };
 
     const manager = {
       getRepository: vi.fn((entity: unknown) => {
         if (entity === OrganizationEntity) return organizationRepository;
         if (entity === UserEntity) return userRepository;
+        if (entity === RefreshTokenEntity) return refreshRepository;
         throw new Error('Unexpected repository');
       }),
     };
@@ -71,15 +86,25 @@ describe('AuthService.register', () => {
         expiresIn: 900,
       }),
     };
+    refreshTokenService = {
+      issue: vi.fn().mockReturnValue({
+        id: '33333333-3333-4333-8333-333333333333',
+        familyId: '44444444-4444-4444-8444-444444444444',
+        token: 'signed-refresh-token',
+        expiresAt: new Date('2026-12-21T10:00:00.000Z'),
+      }),
+      hash: vi.fn().mockReturnValue('a'.repeat(64)),
+    };
 
     service = new AuthService(
       { transaction } as unknown as DataSource,
       passwordHasher as unknown as PasswordHasher,
       accessTokenService as unknown as AccessTokenService,
+      refreshTokenService as unknown as RefreshTokenService,
     );
   });
 
-  it('creates the organization and first ADMIN in one transaction and returns a token', async () => {
+  it('creates organization, first ADMIN, and refresh session in one transaction', async () => {
     const result = await service.register(input);
 
     expect(transaction).toHaveBeenCalledTimes(1);
@@ -94,12 +119,20 @@ describe('AuthService.register', () => {
         isActive: true,
       }),
     );
+    expect(refreshRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: '22222222-2222-4222-8222-222222222222',
+        familyId: '44444444-4444-4444-8444-444444444444',
+        tokenHash: 'a'.repeat(64),
+      }),
+    );
     expect(result.user).not.toHaveProperty('passwordHash');
     expect(result.user.role).toBe(UserRole.ADMIN);
     expect(result).toMatchObject({
       tokenType: 'Bearer',
       accessToken: 'signed-access-token',
       expiresIn: 900,
+      refreshToken: 'signed-refresh-token',
     });
     expect(accessTokenService.issue).toHaveBeenCalledTimes(1);
     expect(result.organization.slug).toMatch(/^acme-corporation-/);
@@ -133,11 +166,12 @@ describe('AuthService.register', () => {
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('lets transaction failures propagate so the database rolls back both rows', async () => {
+  it('lets transaction failures propagate so the database rolls back all rows', async () => {
     userRepository.save.mockRejectedValue(new Error('insert failed'));
 
     await expect(service.register(input)).rejects.toThrow('insert failed');
     expect(organizationRepository.save).toHaveBeenCalledTimes(1);
     expect(userRepository.save).toHaveBeenCalledTimes(1);
+    expect(refreshRepository.save).not.toHaveBeenCalled();
   });
 });

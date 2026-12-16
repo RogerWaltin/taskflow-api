@@ -7,7 +7,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Response, Request } from 'express';
 
-import { AccessTokenService, type AccessTokenPayload } from './access-token.service.js';
+import {
+  AccessTokenService,
+  type AccessTokenPayload,
+} from './access-token.service.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 
 interface AuthenticatedRequest extends Request {
@@ -22,10 +25,10 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(
-      IS_PUBLIC_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     if (isPublic) {
       return true;

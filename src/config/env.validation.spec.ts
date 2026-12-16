@@ -9,6 +9,7 @@ const baseConfig = {
   MAX_PAGE_SIZE: 100,
   DATABASE_URL: 'postgresql://taskflow:taskflow@localhost:5432/taskflow',
   JWT_ACCESS_SECRET: 'test-only-access-secret-that-is-at-least-32-characters',
+  JWT_REFRESH_SECRET: 'test-only-refresh-secret-that-is-at-least-32-characters',
 };
 
 describe('environment validation', () => {
@@ -25,33 +26,48 @@ describe('environment validation', () => {
     );
   });
 
-  it('provides defaults for access-token settings', () => {
+  it('provides defaults for access and refresh token settings', () => {
     const config = validateEnvironment(baseConfig);
 
     expect(config.JWT_ACCESS_TTL_SECONDS).toBe(900);
+    expect(config.JWT_REFRESH_TTL_SECONDS).toBe(604800);
     expect(config.JWT_ISSUER).toBe('taskflow');
     expect(config.JWT_AUDIENCE).toBe('taskflow-api');
+  });
+
+  it('rejects missing or short token secrets', () => {
+    const withoutAccessSecret: Record<string, unknown> = { ...baseConfig };
+    delete withoutAccessSecret.JWT_ACCESS_SECRET;
+    expect(() => validateEnvironment(withoutAccessSecret)).toThrow(
+      /JWT_ACCESS_SECRET/,
+    );
+
+    const withoutRefreshSecret: Record<string, unknown> = { ...baseConfig };
+    delete withoutRefreshSecret.JWT_REFRESH_SECRET;
+    expect(() => validateEnvironment(withoutRefreshSecret)).toThrow(
+      /JWT_REFRESH_SECRET/,
+    );
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, JWT_REFRESH_SECRET: 'too-short' }),
+    ).toThrow(/JWT_REFRESH_SECRET/);
+  });
+
+  it('requires distinct access and refresh secrets', () => {
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        JWT_REFRESH_SECRET: baseConfig.JWT_ACCESS_SECRET,
+      }),
+    ).toThrow(/must be different/);
   });
 
   it('rejects a missing DATABASE_URL', () => {
     const withoutDatabaseUrl: Record<string, unknown> = { ...baseConfig };
     delete withoutDatabaseUrl.DATABASE_URL;
-
     expect(() => validateEnvironment(withoutDatabaseUrl)).toThrow(
       /DATABASE_URL/,
     );
-  });
-
-  it('rejects a missing or short JWT access secret', () => {
-    const withoutSecret: Record<string, unknown> = { ...baseConfig };
-    delete withoutSecret.JWT_ACCESS_SECRET;
-
-    expect(() => validateEnvironment(withoutSecret)).toThrow(
-      /JWT_ACCESS_SECRET/,
-    );
-    expect(() =>
-      validateEnvironment({ ...baseConfig, JWT_ACCESS_SECRET: 'too-short' }),
-    ).toThrow(/JWT_ACCESS_SECRET/);
   });
 
   it('rejects non-PostgreSQL and malformed connection URLs', () => {
@@ -70,7 +86,7 @@ describe('environment validation', () => {
     ).toThrow(/DATABASE_URL: must be a valid PostgreSQL connection URL/);
   });
 
-  it('does not echo database credentials or signing secrets in validation errors', () => {
+  it('does not echo database credentials or token secrets in validation errors', () => {
     let message = '';
 
     try {
@@ -78,6 +94,8 @@ describe('environment validation', () => {
         ...baseConfig,
         DATABASE_URL: 'mysql://taskflow:super-secret@localhost/taskflow',
         JWT_ACCESS_SECRET: 'this-is-a-secret-that-should-never-be-printed',
+        JWT_REFRESH_SECRET:
+          'this-is-another-secret-that-should-never-be-printed',
       });
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
@@ -87,6 +105,9 @@ describe('environment validation', () => {
     expect(message).not.toContain('super-secret');
     expect(message).not.toContain(
       'this-is-a-secret-that-should-never-be-printed',
+    );
+    expect(message).not.toContain(
+      'this-is-another-secret-that-should-never-be-printed',
     );
   });
 });

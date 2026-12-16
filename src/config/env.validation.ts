@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsEnum,
@@ -45,11 +46,21 @@ class EnvironmentVariables {
   @MinLength(32)
   JWT_ACCESS_SECRET: string;
 
+  @IsString()
+  @MinLength(32)
+  JWT_REFRESH_SECRET: string;
+
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(86400)
   JWT_ACCESS_TTL_SECONDS = 900;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2592000)
+  JWT_REFRESH_TTL_SECONDS = 604800;
 
   @IsString()
   @IsNotEmpty()
@@ -86,10 +97,11 @@ export function validateEnvironment(
 
   const messages = errors.flatMap((error) =>
     Object.values(error.constraints ?? {}).map((message) => {
-      // Connection strings and signing secrets must never appear in errors.
-      const received = ['DATABASE_URL', 'JWT_ACCESS_SECRET'].includes(
-        error.property,
-      )
+      const received = [
+        'DATABASE_URL',
+        'JWT_ACCESS_SECRET',
+        'JWT_REFRESH_SECRET',
+      ].includes(error.property)
         ? '[redacted]'
         : String(error.value);
 
@@ -107,7 +119,6 @@ export function validateEnvironment(
     );
   }
 
-  // Cross-field validation
   if (
     Number.isInteger(validatedConfig.DEFAULT_PAGE_SIZE) &&
     Number.isInteger(validatedConfig.MAX_PAGE_SIZE) &&
@@ -116,6 +127,23 @@ export function validateEnvironment(
     messages.push(
       `DEFAULT_PAGE_SIZE: must not exceed MAX_PAGE_SIZE (${validatedConfig.DEFAULT_PAGE_SIZE} > ${validatedConfig.MAX_PAGE_SIZE})`,
     );
+  }
+
+  if (
+    typeof validatedConfig.JWT_ACCESS_SECRET === 'string' &&
+    typeof validatedConfig.JWT_REFRESH_SECRET === 'string'
+  ) {
+    const accessSecret = Buffer.from(validatedConfig.JWT_ACCESS_SECRET);
+    const refreshSecret = Buffer.from(validatedConfig.JWT_REFRESH_SECRET);
+    const secretsMatch =
+      accessSecret.length === refreshSecret.length &&
+      timingSafeEqual(accessSecret, refreshSecret);
+
+    if (secretsMatch) {
+      messages.push(
+        'JWT_REFRESH_SECRET: must be different from JWT_ACCESS_SECRET',
+      );
+    }
   }
 
   if (messages.length > 0) {

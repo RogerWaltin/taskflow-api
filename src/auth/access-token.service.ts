@@ -83,9 +83,7 @@ export class AccessTokenService {
         throw new Error('Unsupported token algorithm or type');
       }
 
-      const secret = this.configService.getOrThrow<string>(
-        'JWT_ACCESS_SECRET',
-      );
+      const secret = this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
       const expectedSignature = createHmac('sha256', secret)
         .update(`${encodedHeader}.${encodedPayload}`)
         .digest();

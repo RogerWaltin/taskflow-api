@@ -1,5 +1,6 @@
 import { OrganizationEntity } from './organization.entity.js';
 import { ProjectEntity } from './project.entity.js';
+import { RefreshTokenEntity } from './refresh-token.entity.js';
 import { TaskEntity } from './task.entity.js';
 import { UserEntity } from './user.entity.js';
 
@@ -8,6 +9,13 @@ export const databaseEntities = [
   UserEntity,
   ProjectEntity,
   TaskEntity,
+  RefreshTokenEntity,
 ];
 
-export { OrganizationEntity, ProjectEntity, TaskEntity, UserEntity };
+export {
+  OrganizationEntity,
+  ProjectEntity,
+  RefreshTokenEntity,
+  TaskEntity,
+  UserEntity,
+};

@@ -3,13 +3,15 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder } from './test-app.js';
+import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
 
 describe('paginated list responses (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
   let app: INestApplication<App>;
+  let authorization: string;
 
-  const api = () => request(app.getHttpServer());
+  const api = () =>
+    request.agent(app.getHttpServer()).set('Authorization', authorization);
 
   beforeEach(async () => {
     const module = await createTestModuleBuilder().compile();
@@ -17,6 +19,7 @@ describe('paginated list responses (e2e)', () => {
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
+    authorization = issueTestAuthorization(app);
   });
 
   afterEach(async () => {

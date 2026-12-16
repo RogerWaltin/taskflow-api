@@ -16,8 +16,14 @@ describe('JwtAuthGuard', () => {
   beforeEach(() => {
     getAllAndOverride = vi.fn().mockReturnValue(false);
     verify = vi.fn().mockReturnValue({
-      sub: 'user-id', org: 'organization-id', role: UserRole.ADMIN,
-      iss: 'taskflow', aud: 'taskflow-api', iat: 100, exp: 200, jti: 'token-id',
+      sub: 'user-id',
+      org: 'organization-id',
+      role: UserRole.ADMIN,
+      iss: 'taskflow',
+      aud: 'taskflow-api',
+      iat: 100,
+      exp: 200,
+      jti: 'token-id',
     });
     request = { headers: {} };
     response = { setHeader: vi.fn() };
@@ -43,20 +49,31 @@ describe('JwtAuthGuard', () => {
 
   it('rejects a missing bearer token with a bearer challenge', () => {
     expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
-    expect(response.setHeader).toHaveBeenCalledWith('WWW-Authenticate', 'Bearer');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'WWW-Authenticate',
+      'Bearer',
+    );
   });
 
   it('verifies the token and attaches identity to the request', () => {
     request.headers.authorization = 'Bearer valid-token';
     expect(guard.canActivate(context)).toBe(true);
     expect(verify).toHaveBeenCalledWith('valid-token');
-    expect(request.user).toMatchObject({ sub: 'user-id', org: 'organization-id' });
+    expect(request.user).toMatchObject({
+      sub: 'user-id',
+      org: 'organization-id',
+    });
   });
 
   it('rejects invalid tokens with a bearer challenge', () => {
     request.headers.authorization = 'Bearer invalid-token';
-    verify.mockImplementation(() => { throw new UnauthorizedException(); });
+    verify.mockImplementation(() => {
+      throw new UnauthorizedException();
+    });
     expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
-    expect(response.setHeader).toHaveBeenCalledWith('WWW-Authenticate', 'Bearer');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'WWW-Authenticate',
+      'Bearer',
+    );
   });
 });

@@ -3,7 +3,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder } from './test-app.js';
+import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
 
 describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
   const orgA = '11111111-1111-4111-8111-111111111111';
@@ -11,8 +11,10 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
   const assigneeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let app: INestApplication<App>;
   let projectSequence = 0;
+  let authorization: string;
 
-  const api = () => request(app.getHttpServer());
+  const api = () =>
+    request.agent(app.getHttpServer()).set('Authorization', authorization);
 
   async function createProject(
     organizationId = orgA,
@@ -49,6 +51,7 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
+    authorization = issueTestAuthorization(app);
   });
 
   afterAll(async () => {

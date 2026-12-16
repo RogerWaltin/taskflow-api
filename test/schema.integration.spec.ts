@@ -14,6 +14,7 @@ import { InitialSchema1764585600000 } from '../src/database/migrations/176458560
 import { PhaseThreeIntegrityConstraints1765238400000 } from '../src/database/migrations/1765238400000-PhaseThreeIntegrityConstraints.js';
 import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238401000-TaskFeedIndexes.js';
 import { PhaseFourAuthFoundation1797244200000 } from '../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
+import { RefreshTokenSessions1797330600000 } from '../src/database/migrations/1797330600000-RefreshTokenSessions.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -242,6 +243,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         PhaseThreeIntegrityConstraints1765238400000,
         TaskFeedIndexes1765238401000,
         PhaseFourAuthFoundation1797244200000,
+        RefreshTokenSessions1797330600000,
       ],
       synchronize: false,
       installExtensions: false,
@@ -260,18 +262,18 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE TABLE tasks, projects, users, organizations CASCADE',
+      'TRUNCATE TABLE refresh_tokens, tasks, projects, users, organizations CASCADE',
     );
   });
 
-  it('creates the four tenant-owned tables and their columns', async () => {
+  it('creates the tenant and refresh-session tables with their columns', async () => {
     const rows = await dataSource.query<
       { table_name: string; column_name: string }[]
     >(`
       SELECT table_name, column_name
       FROM information_schema.columns
       WHERE table_schema = current_schema()
-        AND table_name IN ('organizations', 'users', 'projects', 'tasks')
+        AND table_name IN ('organizations', 'users', 'projects', 'tasks', 'refresh_tokens')
       ORDER BY table_name, ordinal_position
     `);
 
@@ -285,6 +287,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
     expect([...columnsByTable.keys()].sort()).toEqual([
       'organizations',
       'projects',
+      'refresh_tokens',
       'tasks',
       'users',
     ]);
@@ -321,6 +324,18 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         'next_task_number',
         'created_at',
         'updated_at',
+      ]),
+    );
+    expect(columnsByTable.get('refresh_tokens')).toEqual(
+      expect.arrayContaining([
+        'id',
+        'user_id',
+        'family_id',
+        'token_hash',
+        'expires_at',
+        'used_at',
+        'revoked_at',
+        'created_at',
       ]),
     );
     expect(columnsByTable.get('tasks')).toEqual(

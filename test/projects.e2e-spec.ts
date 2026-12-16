@@ -3,11 +3,15 @@ import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder } from './test-app.js';
+import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
 
 describe('Projects BUG-03 (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
   let app: INestApplication<App>;
+  let authorization: string;
+
+  const api = () =>
+    request.agent(app.getHttpServer()).set('Authorization', authorization);
 
   beforeEach(async () => {
     const moduleFixture: TestingModule =
@@ -16,6 +20,7 @@ describe('Projects BUG-03 (e2e)', () => {
     app = moduleFixture.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
+    authorization = issueTestAuthorization(app);
   });
 
   afterEach(async () => {
@@ -23,13 +28,13 @@ describe('Projects BUG-03 (e2e)', () => {
   });
 
   it('rejects nextTaskNumber mass assignment and keeps task numbering sequential', async () => {
-    const created = await request(app.getHttpServer())
+    const created = await api()
       .post('/api/v1/projects')
       .set('X-Org-Id', orgId)
       .send({ key: 'BUG03', name: 'BUG-03 verification' })
       .expect(201);
 
-    const rejected = await request(app.getHttpServer())
+    const rejected = await api()
       .patch(`/api/v1/projects/${created.body.id}`)
       .set('X-Org-Id', orgId)
       .send({ nextTaskNumber: 50 })
@@ -37,7 +42,7 @@ describe('Projects BUG-03 (e2e)', () => {
 
     expect(JSON.stringify(rejected.body.message)).toContain('nextTaskNumber');
 
-    const updated = await request(app.getHttpServer())
+    const updated = await api()
       .patch(`/api/v1/projects/${created.body.id}`)
       .set('X-Org-Id', orgId)
       .send({ name: 'Renamed verification project' })
@@ -50,13 +55,13 @@ describe('Projects BUG-03 (e2e)', () => {
     });
     expect(updated.body).not.toHaveProperty('nextTaskNumber');
 
-    const firstTask = await request(app.getHttpServer())
+    const firstTask = await api()
       .post(`/api/v1/projects/${created.body.id}/tasks`)
       .set('X-Org-Id', orgId)
       .send({ title: 'First task' })
       .expect(201);
 
-    const secondTask = await request(app.getHttpServer())
+    const secondTask = await api()
       .post(`/api/v1/projects/${created.body.id}/tasks`)
       .set('X-Org-Id', orgId)
       .send({ title: 'Second task' })

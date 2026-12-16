@@ -4,23 +4,39 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { QueryFailedError, DataSource } from 'typeorm';
+import { IsNull, QueryFailedError, DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
+import { RefreshTokenEntity } from '../database/entities/refresh-token.entity.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
-import { AccessTokenService, type AccessTokenPayload } from './access-token.service.js';
+import {
+  AccessTokenService,
+  type AccessTokenPayload,
+} from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
+import {
+  RefreshTokenService,
+  type RefreshTokenPayload,
+} from './refresh-token.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { AccessTokenResponseDto } from './dto/access-token-response.dto.js';
 import type { CurrentUserResponseDto } from './dto/current-user-response.dto.js';
+import type { RefreshTokenDto } from './dto/refresh-token.dto.js';
 
 interface PostgresConstraintError {
   code?: unknown;
   constraint?: unknown;
+}
+
+interface RefreshTokenPair {
+  tokenType: 'Bearer';
+  accessToken: string;
+  expiresIn: number;
+  refreshToken: string;
 }
 
 function isEmailUniqueViolation(error: unknown): boolean {
@@ -51,6 +67,7 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly passwordHasher: PasswordHasher,
     private readonly accessTokenService: AccessTokenService,
+    private readonly refreshTokenService: RefreshTokenService,
   ) {}
 
   async register(input: RegisterDto): Promise<RegisterResponseDto> {
@@ -63,6 +80,7 @@ export class AuthService {
       return await this.dataSource.transaction(async (manager) => {
         const users = manager.getRepository(UserEntity);
         const organizations = manager.getRepository(OrganizationEntity);
+        const refreshTokens = manager.getRepository(RefreshTokenEntity);
 
         const existingUser = await users.findOneBy({ email });
         if (existingUser) {
@@ -86,8 +104,21 @@ export class AuthService {
           isActive: true,
         });
         const savedUser = await users.save(user);
+        const pair = this.issueTokenPair(savedUser);
+        const refresh = this.refreshTokenService.issue(savedUser.id);
 
-        // Explicit mapping prevents passwordHash and entity internals escaping.
+        await refreshTokens.save(
+          refreshTokens.create({
+            id: refresh.id,
+            userId: savedUser.id,
+            familyId: refresh.familyId,
+            tokenHash: this.refreshTokenService.hash(refresh.token),
+            expiresAt: refresh.expiresAt,
+            usedAt: null,
+            revokedAt: null,
+          }),
+        );
+
         return {
           organization: {
             id: savedOrganization.id,
@@ -102,7 +133,8 @@ export class AuthService {
             organizationId: savedUser.organizationId,
             createdAt: savedUser.createdAt.toISOString(),
           },
-          ...this.accessTokenService.issue(savedUser),
+          ...pair,
+          refreshToken: refresh.token,
         };
       });
     } catch (error) {
@@ -129,8 +161,6 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Legacy inactive accounts may have a non-Argon2 sentinel hash. Use the
-    // same dummy verification as an unknown email instead of parsing it.
     if (!user.isActive) {
       await this.passwordHasher.verifyDummy(input.password);
       throw new UnauthorizedException('Invalid credentials');
@@ -145,7 +175,123 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    return this.accessTokenService.issue(user);
+    const pair = this.issueTokenPair(user);
+    const refresh = this.refreshTokenService.issue(user.id);
+    await this.dataSource.getRepository(RefreshTokenEntity).save({
+      id: refresh.id,
+      userId: user.id,
+      familyId: refresh.familyId,
+      tokenHash: this.refreshTokenService.hash(refresh.token),
+      expiresAt: refresh.expiresAt,
+      usedAt: null,
+      revokedAt: null,
+    });
+
+    return { ...pair, refreshToken: refresh.token };
+  }
+
+  async refresh(input: RefreshTokenDto): Promise<AccessTokenResponseDto> {
+    const presentedToken = input.refreshToken;
+    const claims = this.refreshTokenService.verify(presentedToken);
+    const refreshRepository = this.dataSource.getRepository(RefreshTokenEntity);
+    const stored = await refreshRepository.findOneBy({
+      id: claims.jti,
+      userId: claims.sub,
+      familyId: claims.fam,
+    });
+
+    if (
+      !stored ||
+      !this.refreshTokenService.matches(presentedToken, stored.tokenHash) ||
+      stored.expiresAt.getTime() <= Date.now()
+    ) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (stored.usedAt !== null || stored.revokedAt !== null) {
+      await this.revokeFamily(stored.familyId);
+      throw new UnauthorizedException('Refresh token reuse detected');
+    }
+
+    const user = await this.dataSource.getRepository(UserEntity).findOneBy({
+      id: stored.userId,
+      isActive: true,
+    });
+    if (!user) {
+      await this.revokeFamily(stored.familyId);
+      throw new UnauthorizedException('Authenticated account is unavailable');
+    }
+
+    const nextRefresh = this.refreshTokenService.issue(
+      user.id,
+      stored.familyId,
+    );
+    const nextPair = this.issueTokenPair(user);
+
+    const rotated = await this.dataSource.transaction(async (manager) => {
+      const tokens = manager.getRepository(RefreshTokenEntity);
+      const result = await tokens.update(
+        {
+          id: stored.id,
+          usedAt: IsNull(),
+          revokedAt: IsNull(),
+        },
+        { usedAt: new Date() },
+      );
+
+      if (result.affected !== 1) {
+        return false;
+      }
+
+      await tokens.save(
+        tokens.create({
+          id: nextRefresh.id,
+          userId: user.id,
+          familyId: stored.familyId,
+          tokenHash: this.refreshTokenService.hash(nextRefresh.token),
+          expiresAt: nextRefresh.expiresAt,
+          usedAt: null,
+          revokedAt: null,
+        }),
+      );
+
+      return true;
+    });
+
+    if (!rotated) {
+      // This is deliberately outside the failed rotation transaction. A
+      // thrown exception inside that transaction would roll back the family
+      // revocation and leave the winner's replacement token usable.
+      await this.revokeFamily(stored.familyId);
+      throw new UnauthorizedException('Refresh token reuse detected');
+    }
+
+    return { ...nextPair, refreshToken: nextRefresh.token };
+  }
+
+  async logout(input: RefreshTokenDto): Promise<void> {
+    let claims: RefreshTokenPayload;
+    try {
+      claims = this.refreshTokenService.verify(input.refreshToken);
+    } catch {
+      // Invalid tokens are indistinguishable from unknown sessions at logout.
+      return;
+    }
+
+    const stored = await this.dataSource
+      .getRepository(RefreshTokenEntity)
+      .findOneBy({
+        id: claims.jti,
+        userId: claims.sub,
+        familyId: claims.fam,
+      });
+
+    if (
+      stored &&
+      this.refreshTokenService.matches(input.refreshToken, stored.tokenHash)
+    ) {
+      await this.revokeFamily(stored.familyId);
+    }
   }
 
   async getCurrentUser(
@@ -169,5 +315,17 @@ export class AuthService {
       organizationId: user.organizationId,
       createdAt: user.createdAt.toISOString(),
     };
+  }
+
+  private issueTokenPair(
+    user: Pick<UserEntity, 'id' | 'organizationId' | 'role'>,
+  ): Omit<RefreshTokenPair, 'refreshToken'> {
+    return this.accessTokenService.issue(user);
+  }
+
+  private async revokeFamily(familyId: string): Promise<void> {
+    await this.dataSource
+      .getRepository(RefreshTokenEntity)
+      .update({ familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 }

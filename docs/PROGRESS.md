@@ -9,10 +9,10 @@ Last reviewed: 2026-12-15
 ## Current position
 
 - **Current phase:** Phase 4 — Authentication and authorization.
-- **Current working unit:** Checkpoint 3 — JWT strategy, authentication guard, public routes, current-user decorator.
-- **Current status:** Checkpoints 1 and 2 are merged. Checkpoint 3 is implemented on `phase4/checkpoint-3-jwt-auth-guard`; local build, lint, type-check, formatting, tests, and HTTP verification are pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
-- **Current focus:** Pull and verify Checkpoint 3 locally, review JWT validation and the global guard, then exercise `/auth/me` with valid and invalid tokens.
-- **Next action:** Run the verification commands in `docs/phase4-checkpoint-3.md` and fix any failures before review or PR creation.
+- **Current working unit:** Checkpoint 4 — refresh tokens, rotation, reuse detection, logout.
+- **Current status:** Checkpoints 1–3 are merged. Checkpoint 4 is implemented on `phase4/checkpoint-4-refresh-token-rotation`; local build, lint, type-check, formatting, unit tests, PostgreSQL integration tests, and HTTP/concurrency verification are pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Pull and verify Checkpoint 4 locally, apply the refresh-token migration to a dedicated test database, and exercise refresh rotation, replay, logout, and concurrent refresh requests.
+- **Next action:** Run the verification commands in `docs/phase4-checkpoint-4.md`; fix failures before review or PR creation.
 
 ## Status definitions
 
@@ -678,3 +678,34 @@ Implemented on `phase4/checkpoint-3-jwt-auth-guard`: verify the short-lived HS25
 ### Next action
 
 Pull this branch locally and run the complete verification commands in `docs/phase4-checkpoint-3.md`. Review the verifier and guard behavior, then exercise `GET /auth/me` with missing, valid, tampered, and expired tokens.
+
+
+## Checkpoint — Phase 4 checkpoint 4: refresh tokens, rotation, reuse detection, logout
+
+### Scope
+
+Implemented the refresh-token lifecycle on `phase4/checkpoint-4-refresh-token-rotation`. This is an implementation record only; it is not a claim that local checks, PostgreSQL tests, or HTTP demonstrations have passed.
+
+### Implemented
+
+- Added the `refresh_tokens` entity and forward-only migration. The migration is registered in the CLI DataSource and both PostgreSQL test DataSources.
+- Added refresh JWT signing and verification with a separate `JWT_REFRESH_SECRET`, HS256 pinning, signature verification with `timingSafeEqual`, issuer/audience/expiry validation, and SHA-256 token hashing.
+- Added refresh-secret validation (minimum 32 characters, distinct from the access secret) and a seven-day default refresh TTL.
+- Registration now stores its initial refresh session in the same transaction as the organization and first administrator. Login creates a new refresh family and persists only the token hash.
+- Added `POST /auth/refresh`: it conditionally marks the presented token used and inserts the replacement in one transaction.
+- Added reuse detection and family-wide revocation. A failed conditional update is handled after the rotation transaction commits, so family revocation cannot be rolled back by throwing inside that transaction.
+- Added `POST /auth/logout`, which revokes the family and returns 204 for malformed, unknown, or already-revoked tokens.
+- Updated auth response DTOs, Swagger metadata, HTTP examples, checkpoint documentation, and ADR 0002.
+- Added focused tests for token signing/verification, registration/login session issuance, rotation, replay, concurrent-update loss handling, and logout.
+
+### Verification status and evidence gaps
+
+- This implementation was written through GitHub repository operations; no local checkout or PostgreSQL connection was available in this session.
+- No build, type-check, lint, format check, unit suite, E2E suite, migration run, or live HTTP request was executed here.
+- The concurrent refresh behavior has focused unit coverage for the conditional-update loser path, but the required real PostgreSQL two-request race has not been executed.
+- Do not mark the checkpoint tested or demonstrated until local checks and the database-backed HTTP scenarios pass.
+- Phase 3 remains not formally signed off.
+
+### Next action
+
+Pull this branch locally and follow `docs/phase4-checkpoint-4.md`. In particular, run two refresh requests concurrently with the same token, confirm one returns 200 and the other 401, then confirm the replacement token from the winner is rejected after family revocation.
