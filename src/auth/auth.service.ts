@@ -10,12 +10,13 @@ import { randomUUID } from 'node:crypto';
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
 import { UserEntity } from '../database/entities/user.entity.js';
 import { UserRole } from '../users/user-role.enum.js';
-import { AccessTokenService } from './access-token.service.js';
+import { AccessTokenService, type AccessTokenPayload } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { AccessTokenResponseDto } from './dto/access-token-response.dto.js';
+import type { CurrentUserResponseDto } from './dto/current-user-response.dto.js';
 
 interface PostgresConstraintError {
   code?: unknown;
@@ -145,5 +146,28 @@ export class AuthService {
     }
 
     return this.accessTokenService.issue(user);
+  }
+
+  async getCurrentUser(
+    identity: AccessTokenPayload,
+  ): Promise<CurrentUserResponseDto> {
+    const user = await this.dataSource.getRepository(UserEntity).findOneBy({
+      id: identity.sub,
+      organizationId: identity.org,
+      isActive: true,
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Authenticated account is unavailable');
+    }
+
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      organizationId: user.organizationId,
+      createdAt: user.createdAt.toISOString(),
+    };
   }
 }
