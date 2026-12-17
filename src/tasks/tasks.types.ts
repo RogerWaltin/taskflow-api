@@ -43,6 +43,7 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority | null;
   assigneeId: string | null;
+  createdById: string | null;
   dueDate: string | null;
   createdAt: string;
   updatedAt: string;
@@ -50,9 +51,21 @@ export interface Task {
 }
 
 export type NewTask = Pick<Task, 'title'> &
-  Partial<Pick<Task, 'description' | 'priority' | 'assigneeId' | 'dueDate'>>;
+  Partial<
+    Pick<
+      Task,
+      'description' | 'priority' | 'assigneeId' | 'dueDate' | 'createdById'
+    >
+  >;
 
-export type TaskPatch = Partial<NewTask> & { status?: TaskStatus };
+/**
+ * Updatable task fields. createdById is deliberately excluded: creator
+ * attribution is set once at creation from the verified identity and
+ * can never be patched by a client.
+ */
+export type TaskPatch = Partial<
+  Pick<Task, 'title' | 'description' | 'priority' | 'assigneeId' | 'dueDate'>
+> & { status?: TaskStatus };
 
 export interface TaskFilters {
   status?: readonly TaskStatus[];

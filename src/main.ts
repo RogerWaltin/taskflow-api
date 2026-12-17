@@ -19,7 +19,7 @@ async function bootstrap() {
       [
         'Interactive API documentation for TaskFlow.',
         '',
-        'Registration and login are public. GET /auth/me requires a bearer access token. Existing project and task routes still use X-Org-Id as a temporary tenant-context stand-in; it is not authentication.',
+        'Registration, login, refresh, and logout are public. All other routes require a bearer access token; the tenant organization is taken from the verified token, never from a client-supplied header.',
         '',
         'All routes are prefixed with /api/v1.',
       ].join('\n'),
@@ -34,22 +34,17 @@ async function bootstrap() {
       },
       'access-token',
     )
-    .addApiKey(
-      {
-        type: 'apiKey',
-        in: 'header',
-        name: 'X-Org-Id',
-        description: 'Organization UUID (UUIDv4).',
-      },
-      'X-Org-Id',
-    )
-    .addSecurityRequirements('X-Org-Id')
+    .addSecurityRequirements('access-token')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  // The legacy API-key requirement remains global for existing project/task
-  // routes, while public auth operations do not require either credential.
-  for (const path of ['/api/v1/auth/register', '/api/v1/auth/login']) {
+  // Public auth operations do not require the bearer credential.
+  for (const path of [
+    '/api/v1/auth/register',
+    '/api/v1/auth/login',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+  ]) {
     const operation = document.paths[path]?.post;
     if (operation) delete operation.security;
   }

@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { UserRole } from '../users/user-role.enum.js';
 import { TasksService } from './tasks.service.js';
 import { TasksRepository } from './Repositories/tasks.repository.js';
 import { ProjectsService } from '../projects/projects.service.js';
@@ -13,6 +15,8 @@ import type { Project } from '../projects/projects.types.js';
 
 describe('TasksService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
+  const creatorId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const adminActor = { id: creatorId, role: UserRole.ADMIN };
   const projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const taskId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const project: Project = {
@@ -35,6 +39,7 @@ describe('TasksService', () => {
     status: 'TODO',
     priority: 'HIGH',
     assigneeId: null,
+    createdById: creatorId,
     dueDate: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -97,10 +102,15 @@ describe('TasksService', () => {
       ...project,
       nextTaskNumber: 2,
     });
-    const result = await service.createTask(orgId, projectId, {
-      title: 'Build authentication',
-      priority: 'HIGH',
-    });
+    const result = await service.createTask(
+      orgId,
+      projectId,
+      {
+        title: 'Build authentication',
+        priority: 'HIGH',
+      },
+      creatorId,
+    );
     expect(transactionProjects.findByIdForUpdate).toHaveBeenCalledWith(
       orgId,
       projectId,
@@ -110,6 +120,7 @@ describe('TasksService', () => {
       description: undefined,
       priority: 'HIGH',
       assigneeId: undefined,
+      createdById: creatorId,
       dueDate: undefined,
     });
     expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
@@ -136,15 +147,31 @@ describe('TasksService', () => {
       nextTaskNumber: 3,
     });
 
-    const result = await service.bulkCreateTasks(orgId, projectId, [
-      { title: 'First', priority: 'HIGH' },
-      { title: 'Second' },
-    ]);
+    const result = await service.bulkCreateTasks(
+      orgId,
+      projectId,
+      [{ title: 'First', priority: 'HIGH' }, { title: 'Second' }],
+      creatorId,
+    );
 
     expect(transactionProjects.findByIdForUpdate).toHaveBeenCalledTimes(1);
     expect(repo.bulkCreate).toHaveBeenCalledWith(orgId, projectId, 1, [
-      { title: 'First', priority: 'HIGH' },
-      { title: 'Second' },
+      {
+        title: 'First',
+        description: undefined,
+        priority: 'HIGH',
+        assigneeId: undefined,
+        createdById: creatorId,
+        dueDate: undefined,
+      },
+      {
+        title: 'Second',
+        description: undefined,
+        priority: undefined,
+        assigneeId: undefined,
+        createdById: creatorId,
+        dueDate: undefined,
+      },
     ]);
     expect(transactionProjects.update).toHaveBeenCalledTimes(1);
     expect(transactionProjects.update).toHaveBeenCalledWith(orgId, projectId, {
@@ -156,7 +183,12 @@ describe('TasksService', () => {
   it('does not insert or advance the counter for a missing project', async () => {
     transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
-      service.bulkCreateTasks(orgId, projectId, [{ title: 'First' }]),
+      service.bulkCreateTasks(
+        orgId,
+        projectId,
+        [{ title: 'First' }],
+        creatorId,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.bulkCreate).not.toHaveBeenCalled();
     expect(transactionProjects.update).not.toHaveBeenCalled();
@@ -168,7 +200,12 @@ describe('TasksService', () => {
       status: 'ARCHIVED',
     });
     await expect(
-      service.bulkCreateTasks(orgId, projectId, [{ title: 'First' }]),
+      service.bulkCreateTasks(
+        orgId,
+        projectId,
+        [{ title: 'First' }],
+        creatorId,
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repo.bulkCreate).not.toHaveBeenCalled();
     expect(transactionProjects.update).not.toHaveBeenCalled();
@@ -177,7 +214,7 @@ describe('TasksService', () => {
   it('rejects creation when the project does not exist', async () => {
     transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
-      service.createTask(orgId, projectId, { title: 'A task' }),
+      service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.create).not.toHaveBeenCalled();
   });
@@ -188,7 +225,7 @@ describe('TasksService', () => {
       status: 'ARCHIVED',
     });
     await expect(
-      service.createTask(orgId, projectId, { title: 'A task' }),
+      service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repo.create).not.toHaveBeenCalled();
   });
@@ -198,7 +235,7 @@ describe('TasksService', () => {
     repo.create.mockResolvedValue(task);
     transactionProjects.update.mockRejectedValue(new Error('counter failed'));
     await expect(
-      service.createTask(orgId, projectId, { title: 'A task' }),
+      service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
     ).rejects.toThrow('counter failed');
     expect(repo.delete).not.toHaveBeenCalled();
   });
@@ -208,7 +245,7 @@ describe('TasksService', () => {
     repo.create.mockResolvedValue(task);
     transactionProjects.update.mockResolvedValue(null);
     await expect(
-      service.createTask(orgId, projectId, { title: 'A task' }),
+      service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.delete).not.toHaveBeenCalled();
   });
@@ -421,9 +458,14 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     repo.update.mockResolvedValue({ ...task, title: 'Updated title' });
-    const result = await service.updateTask(orgId, taskId, {
-      title: 'Updated title',
-    });
+    const result = await service.updateTask(
+      orgId,
+      taskId,
+      {
+        title: 'Updated title',
+      },
+      adminActor,
+    );
     expect(repo.update).toHaveBeenCalledWith(orgId, taskId, {
       title: 'Updated title',
     });
@@ -433,9 +475,14 @@ describe('TasksService', () => {
   it('does not call repository update for a no-op patch', async () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
-    const result = await service.updateTask(orgId, taskId, {
-      title: task.title,
-    });
+    const result = await service.updateTask(
+      orgId,
+      taskId,
+      {
+        title: task.title,
+      },
+      adminActor,
+    );
     expect(repo.update).not.toHaveBeenCalled();
     expect(result.updatedAt).toBe(task.updatedAt);
   });
@@ -456,9 +503,14 @@ describe('TasksService', () => {
       ...patch,
     }));
 
-    const result = await service.updateTask(orgId, taskId, {
-      title: 'Renamed title',
-    });
+    const result = await service.updateTask(
+      orgId,
+      taskId,
+      {
+        title: 'Renamed title',
+      },
+      adminActor,
+    );
 
     expect(repo.update).toHaveBeenCalledWith(orgId, taskId, {
       title: 'Renamed title',
@@ -497,7 +549,7 @@ describe('TasksService', () => {
         ...update,
       }));
 
-      const result = await service.updateTask(orgId, taskId, patch);
+      const result = await service.updateTask(orgId, taskId, patch, adminActor);
 
       expect(repo.update).toHaveBeenCalledWith(orgId, taskId, patch);
       expect(result[field]).toBe(value);
@@ -534,7 +586,7 @@ describe('TasksService', () => {
         ...update,
       }));
 
-      const result = await service.updateTask(orgId, taskId, patch);
+      const result = await service.updateTask(orgId, taskId, patch, adminActor);
 
       expect(repo.update).toHaveBeenCalledWith(orgId, taskId, patch);
       expect(result[field]).toBeNull();
@@ -559,9 +611,14 @@ describe('TasksService', () => {
       return stored;
     });
 
-    const renamed = await service.updateTask(orgId, taskId, {
-      title: 'Renamed title',
-    });
+    const renamed = await service.updateTask(
+      orgId,
+      taskId,
+      {
+        title: 'Renamed title',
+      },
+      adminActor,
+    );
     expect(renamed).toMatchObject({
       title: 'Renamed title',
       status: 'TODO',
@@ -569,9 +626,14 @@ describe('TasksService', () => {
       priority: 'HIGH',
     });
 
-    const moved = await service.updateTask(orgId, taskId, {
-      status: 'IN_PROGRESS',
-    });
+    const moved = await service.updateTask(
+      orgId,
+      taskId,
+      {
+        status: 'IN_PROGRESS',
+      },
+      adminActor,
+    );
 
     expect(repo.update).toHaveBeenLastCalledWith(orgId, taskId, {
       status: 'IN_PROGRESS',
@@ -589,7 +651,7 @@ describe('TasksService', () => {
   it('throws when updating a missing task', async () => {
     repo.findById.mockResolvedValue(null);
     await expect(
-      service.updateTask(orgId, taskId, { title: 'Updated' }),
+      service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -600,7 +662,7 @@ describe('TasksService', () => {
       status: 'ARCHIVED',
     });
     await expect(
-      service.updateTask(orgId, taskId, { title: 'Updated' }),
+      service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repo.update).not.toHaveBeenCalled();
   });
@@ -617,7 +679,7 @@ describe('TasksService', () => {
     projects.getProjectForTask.mockResolvedValue(project);
     repo.update.mockResolvedValue({ ...task, status: to });
     await expect(
-      service.updateTask(orgId, taskId, { status: to }),
+      service.updateTask(orgId, taskId, { status: to }, adminActor),
     ).resolves.toMatchObject({ status: to });
   });
 
@@ -632,7 +694,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue({ ...task, status: from });
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
-      service.updateTask(orgId, taskId, { status: to }),
+      service.updateTask(orgId, taskId, { status: to }, adminActor),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(repo.update).not.toHaveBeenCalled();
   });
@@ -641,7 +703,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
-      service.updateTask(orgId, taskId, { status: 'TODO' }),
+      service.updateTask(orgId, taskId, { status: 'TODO' }, adminActor),
     ).resolves.toMatchObject({ status: 'TODO' });
     expect(repo.update).not.toHaveBeenCalled();
   });
@@ -651,7 +713,7 @@ describe('TasksService', () => {
     projects.getProjectForTask.mockResolvedValue(project);
     repo.update.mockResolvedValue(null);
     await expect(
-      service.updateTask(orgId, taskId, { title: 'Updated' }),
+      service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -659,15 +721,17 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     repo.delete.mockResolvedValue(true);
-    await expect(service.deleteTask(orgId, taskId)).resolves.toBeUndefined();
+    await expect(
+      service.deleteTask(orgId, taskId, adminActor),
+    ).resolves.toBeUndefined();
     expect(repo.delete).toHaveBeenCalledWith(orgId, taskId);
   });
 
   it('throws when deleting a missing task', async () => {
     repo.findById.mockResolvedValue(null);
-    await expect(service.deleteTask(orgId, taskId)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.deleteTask(orgId, taskId, adminActor),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects deletion when the parent project is archived', async () => {
@@ -676,9 +740,9 @@ describe('TasksService', () => {
       ...project,
       status: 'ARCHIVED',
     });
-    await expect(service.deleteTask(orgId, taskId)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.deleteTask(orgId, taskId, adminActor),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
@@ -686,8 +750,123 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(project);
     repo.delete.mockResolvedValue(false);
-    await expect(service.deleteTask(orgId, taskId)).rejects.toBeInstanceOf(
-      NotFoundException,
+    await expect(
+      service.deleteTask(orgId, taskId, adminActor),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  // Phase 4 checkpoint 5: ownership authorization in the service layer.
+
+  const memberCreator = { id: creatorId, role: UserRole.MEMBER };
+  const memberAssignee = {
+    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    role: UserRole.MEMBER,
+  };
+  const memberOutsider = {
+    id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    role: UserRole.MEMBER,
+  };
+  const foreignTask: Task = {
+    ...task,
+    createdById: '99999999-9999-4999-8999-999999999999',
+    assigneeId: '88888888-8888-4888-8888-888888888888',
+  };
+
+  it('returns 404 (not 403) when the organization-scoped lookup misses', async () => {
+    repo.findById.mockResolvedValue(null);
+    await expect(
+      service.updateTask(orgId, taskId, { title: 'Nope' }, memberOutsider),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.deleteTask(orgId, taskId, memberOutsider),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 when a MEMBER updates a same-tenant task they neither created nor is assigned', async () => {
+    repo.findById.mockResolvedValue(foreignTask);
+    projects.getProjectForTask.mockResolvedValue(project);
+    await expect(
+      service.updateTask(orgId, taskId, { title: 'Nope' }, memberOutsider),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 when a MEMBER deletes a task they did not create, even if assigned', async () => {
+    repo.findById.mockResolvedValue(foreignTask);
+    projects.getProjectForTask.mockResolvedValue(project);
+    const assignedOnly: Task = {
+      ...foreignTask,
+      assigneeId: memberAssignee.id,
+    };
+    repo.findById.mockResolvedValue(assignedOnly);
+    await expect(
+      service.deleteTask(orgId, taskId, memberAssignee),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('allows a MEMBER creator to update their own task', async () => {
+    repo.findById.mockResolvedValue(task);
+    projects.getProjectForTask.mockResolvedValue(project);
+    repo.update.mockResolvedValue({ ...task, title: 'Mine' });
+    await expect(
+      service.updateTask(orgId, taskId, { title: 'Mine' }, memberCreator),
+    ).resolves.toMatchObject({ title: 'Mine' });
+  });
+
+  it('allows a MEMBER assignee to update an assigned legacy (null-creator) task', async () => {
+    const legacy: Task = {
+      ...foreignTask,
+      createdById: null,
+      assigneeId: memberAssignee.id,
+    };
+    repo.findById.mockResolvedValue(legacy);
+    projects.getProjectForTask.mockResolvedValue(project);
+    repo.update.mockResolvedValue({ ...legacy, title: 'Assigned work' });
+    await expect(
+      service.updateTask(
+        orgId,
+        taskId,
+        { title: 'Assigned work' },
+        memberAssignee,
+      ),
+    ).resolves.toMatchObject({ title: 'Assigned work' });
+  });
+
+  it('forbids a MEMBER from changing assigneeId even on their own task', async () => {
+    repo.findById.mockResolvedValue(task);
+    projects.getProjectForTask.mockResolvedValue(project);
+    await expect(
+      service.updateTask(
+        orgId,
+        taskId,
+        { assigneeId: memberAssignee.id },
+        memberCreator,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('ignores a client-supplied creator id and attributes the verified creator', async () => {
+    transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+    repo.create.mockResolvedValue(task);
+    transactionProjects.update.mockResolvedValue({
+      ...project,
+      nextTaskNumber: 2,
+    });
+    await service.createTask(
+      orgId,
+      projectId,
+      { title: 'Spoof attempt', createdById: memberOutsider.id },
+      creatorId,
+    );
+    expect(repo.create).toHaveBeenCalledWith(
+      orgId,
+      projectId,
+      1,
+      expect.objectContaining({ createdById: creatorId }),
     );
   });
 });

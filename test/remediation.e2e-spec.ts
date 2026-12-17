@@ -22,7 +22,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
   ): Promise<{ id: string; key: string; updatedAt: string }> {
     const response = await api()
       .post('/api/v1/projects')
-      .set('X-Org-Id', org)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: org }),
+      )
       .send({ key, name })
       .expect(201);
 
@@ -40,7 +43,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
   ) {
     return api()
       .post(`/api/v1/projects/${projectId}/tasks`)
-      .set('X-Org-Id', org)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: org }),
+      )
       .send(body);
   }
 
@@ -62,7 +68,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
   it('accepts valid project creation and rejects invalid request bodies', async () => {
     const valid = await api()
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ key: 'VAL01', name: 'Valid project', description: 'Details' })
       .expect(201);
 
@@ -88,7 +97,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
     for (const body of invalidBodies) {
       const response = await api()
         .post('/api/v1/projects')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgA }),
+        )
         .send(body)
         .expect(400);
       expect(response.body.statusCode).toBe(400);
@@ -96,7 +108,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     await api()
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .set('Content-Type', 'application/json')
       .send('null')
       .expect(400);
@@ -114,28 +129,40 @@ describe('Phase 1 bug remediation (e2e)', () => {
     ]) {
       await api()
         .patch(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgA }),
+        )
         .send(body)
         .expect(400);
     }
 
     await api()
       .patch(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .set('Content-Type', 'application/json')
       .send('null')
       .expect(400);
 
     const rejectedCounter = await api()
       .patch(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ nextTaskNumber: 50 })
       .expect(400);
     expect(JSON.stringify(rejectedCounter.body)).toContain('nextTaskNumber');
 
     const valid = await api()
       .patch(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ name: 'Renamed' })
       .expect(200);
     expect(valid.body).toMatchObject({
@@ -157,7 +184,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const existing = await api()
       .get(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(existing.body).toMatchObject({ id: project.id, key: 'FIND1' });
 
@@ -167,7 +197,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
     ] as const) {
       const getResponse = await api()
         .get(`/api/v1/projects/${id}`)
-        .set('X-Org-Id', org)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: org }),
+        )
         .expect(404);
       expect(getResponse.body).toMatchObject({
         statusCode: 404,
@@ -176,7 +209,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
       const patchResponse = await api()
         .patch(`/api/v1/projects/${id}`)
-        .set('X-Org-Id', org)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: org }),
+        )
         .send({ name: 'Unauthorized change' })
         .expect(404);
       expect(patchResponse.body).toMatchObject({
@@ -187,18 +223,27 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     await api()
       .delete(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(204);
 
     const goneGet = await api()
       .get(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(404);
     expect(goneGet.body.message).toBe('Project not found');
 
     const gonePatch = await api()
       .patch(`/api/v1/projects/${project.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ name: 'Nope' })
       .expect(404);
     expect(gonePatch.body.message).toBe('Project not found');
@@ -209,30 +254,45 @@ describe('Phase 1 bug remediation (e2e)', () => {
     const created = await createProject(orgA, 'TIME1');
     await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ description: 'Original description' })
       .expect(200);
 
     const initial = await api()
       .get(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     const initialTime = initial.body.updatedAt as string;
 
     await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({})
       .expect(400);
     const afterRejected = await api()
       .get(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(afterRejected.body.updatedAt).toBe(initialTime);
 
     const noOp = await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({
         name: 'TIME1',
         description: 'Original description',
@@ -243,7 +303,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const renamed = await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ name: 'Renamed' })
       .expect(200);
     expect(renamed.body.name).toBe('Renamed');
@@ -253,7 +316,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const described = await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ description: 'New description' })
       .expect(200);
     expect(described.body.description).toBe('New description');
@@ -266,7 +332,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const archived = await api()
       .patch(`/api/v1/projects/${created.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ status: 'ARCHIVED' })
       .expect(200);
     expect(archived.body.status).toBe('ARCHIVED');
@@ -278,13 +347,19 @@ describe('Phase 1 bug remediation (e2e)', () => {
     const archived = await createProject(orgA, 'FLTB1');
     await api()
       .patch(`/api/v1/projects/${archived.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ status: 'ARCHIVED' })
       .expect(200);
 
     const all = await api()
       .get('/api/v1/projects')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(all.body.data).toHaveLength(2);
     expect(all.body.meta).toEqual({
@@ -296,7 +371,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const activeList = await api()
       .get('/api/v1/projects?status=ACTIVE')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(activeList.body.data.map((item: { id: string }) => item.id)).toEqual(
       [active.id],
@@ -304,7 +382,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const archivedList = await api()
       .get('/api/v1/projects?status=ARCHIVED')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(
       archivedList.body.data.map((item: { id: string }) => item.id),
@@ -312,24 +393,36 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const multipleStatuses = await api()
       .get('/api/v1/projects?status=ACTIVE,ARCHIVED')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(multipleStatuses.body.data).toHaveLength(2);
 
     await api()
       .get('/api/v1/projects?status=ACTIVE&status=ARCHIVED')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(400);
 
     await api()
       .get('/api/v1/projects?sort=password')
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(400);
 
     for (const value of ['INVALID', 'active', '']) {
       const response = await api()
         .get(`/api/v1/projects?status=${value}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgA }),
+        )
         .expect(400);
       expect(JSON.stringify(response.body.message)).toContain(
         'Allowed values: ACTIVE, ARCHIVED',
@@ -351,7 +444,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     await api()
       .get(`/api/v1/projects/${project.id}/tasks`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200)
       .expect(({ body }) => expect(body.data).toHaveLength(1));
 
@@ -363,14 +459,20 @@ describe('Phase 1 bug remediation (e2e)', () => {
     ]) {
       await api()
         .get(`/api/v1/projects/${project.id}/tasks${query}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgA }),
+        )
         .expect(200)
         .expect(({ body }) => expect(body.data).toHaveLength(1));
     }
 
     const noMatches = await api()
       .get(`/api/v1/projects/${project.id}/tasks?status=DONE`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(noMatches.body).toMatchObject({
       data: [],
@@ -388,7 +490,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
     ]) {
       const response = await api()
         .get(`/api/v1/projects/${project.id}/tasks${query}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgA }),
+        )
         .expect(400);
       expect(response.body.statusCode).toBe(400);
     }
@@ -406,7 +511,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
     }).expect(201);
     await api()
       .patch(`/api/v1/tasks/${second.body.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ status: 'IN_PROGRESS' })
       .expect(200);
 
@@ -414,7 +522,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .get(
         `/api/v1/projects/${project.id}/tasks?status=TODO,IN_PROGRESS&priority=HIGH,URGENT`,
       )
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(filtered.body.data.map((task: { id: string }) => task.id)).toEqual([
       second.body.id,
@@ -425,12 +536,18 @@ describe('Phase 1 bug remediation (e2e)', () => {
       .get(
         `/api/v1/projects/${project.id}/tasks?status=TODO&status=IN_PROGRESS`,
       )
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(400);
 
     await api()
       .get(`/api/v1/projects/${project.id}/tasks?priority=HIGH&priority=URGENT`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(400);
   });
 
@@ -445,7 +562,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const followed = await api()
       .get(task.headers.location as string)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .expect(200);
     expect(followed.body.id).toBe(task.body.id);
     expect(followed.body.key).toBe('LOC01-1');
@@ -469,13 +589,19 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     await api()
       .patch(`/api/v1/tasks/${created.body.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ title: null })
       .expect(400);
 
     const patched = await api()
       .patch(`/api/v1/tasks/${created.body.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ title: 'Updated title' })
       .expect(200);
     expect(patched.body).toMatchObject({
@@ -489,7 +615,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
     const cleared = await api()
       .patch(`/api/v1/tasks/${created.body.id}`)
-      .set('X-Org-Id', orgA)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgA }),
+      )
       .send({ description: null })
       .expect(200);
     expect(cleared.body).toMatchObject({

@@ -40,12 +40,13 @@ describe('request validation boundary', () => {
       .useValue(tasksService)
       .compile();
 
-    // The global JwtAuthGuard runs before the validation pipe, so protected
-    // routes need a valid Bearer token to reach DTO validation (401 otherwise).
+    // The global JwtAuthGuard (and RolesGuard) run before the validation
+    // pipe, so protected routes need a Bearer token whose role may use the
+    // route to reach DTO validation (401/403 otherwise).
     const { accessToken } = module.get(AccessTokenService).issue({
       id: '22222222-2222-4222-8222-222222222222',
       organizationId: orgId,
-      role: UserRole.MEMBER,
+      role: UserRole.MANAGER,
     });
     authorization = `Bearer ${accessToken}`;
 
@@ -91,7 +92,6 @@ describe('request validation boundary', () => {
     await request(app.getHttpServer())
       .post('/api/v1/projects')
       .set('Authorization', authorization)
-      .set('X-Org-Id', orgId)
       .send({ key: 'T', name: 'Invalid key' })
       .expect(400);
 
@@ -102,7 +102,6 @@ describe('request validation boundary', () => {
     await request(app.getHttpServer())
       .post(`/api/v1/projects/${projectId}/tasks`)
       .set('Authorization', authorization)
-      .set('X-Org-Id', orgId)
       .send({ title: '', unknown: true })
       .expect(400);
 
@@ -112,7 +111,7 @@ describe('request validation boundary', () => {
   it('rejects prototype-sensitive JSON keys before calling project service', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgId)
+      .set('Authorization', authorization)
       .set('Content-Type', 'application/json')
       .send(
         '{"key":"PP","name":"prototype probe","__proto__":{"polluted":true}}',
@@ -131,7 +130,7 @@ describe('request validation boundary', () => {
 
     await request(app.getHttpServer())
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgId)
+      .set('Authorization', authorization)
       .set('Content-Type', 'application/json')
       .send(body)
       .expect(413);

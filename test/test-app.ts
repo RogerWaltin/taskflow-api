@@ -18,17 +18,28 @@ import { testDataSource } from './test-data-source.js';
  * modules bind PostgreSQL repositories, so both the DataSource and repository
  * tokens are replaced here to keep these tests independent of a live database.
  */
+export interface TestAuthorizationOptions {
+  organizationId?: string;
+  role?: UserRole;
+  userId?: string;
+}
+
 /**
- * Issues a real access token (same HMAC verification the JwtAuthGuard runs)
- * for suites that predate the global guard. Projects/tasks controllers scope
- * by the X-Org-Id header, so the token's org claim only has to be well-formed;
- * pair the returned header with the per-request X-Org-Id each test already sets.
+ * Issues a real access token (same HMAC verification the JwtAuthGuard runs).
+ * Tenant and role now come from the token claims, so tests that used to set
+ * an X-Org-Id header pass { organizationId } here instead. The default
+ * identity is an ADMIN in the conventional test organization, matching what
+ * the pre-RBAC suites assumed.
  */
-export function issueTestAuthorization(app: INestApplication): string {
+export function issueTestAuthorization(
+  app: INestApplication,
+  options: TestAuthorizationOptions = {},
+): string {
   const { accessToken } = app.get(AccessTokenService).issue({
-    id: '22222222-2222-4222-8222-222222222222',
-    organizationId: '11111111-1111-4111-8111-111111111111',
-    role: UserRole.MEMBER,
+    id: options.userId ?? '22222222-2222-4222-8222-222222222222',
+    organizationId:
+      options.organizationId ?? '11111111-1111-4111-8111-111111111111',
+    role: options.role ?? UserRole.ADMIN,
   });
   return `Bearer ${accessToken}`;
 }

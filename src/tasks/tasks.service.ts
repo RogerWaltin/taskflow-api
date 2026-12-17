@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -12,6 +13,12 @@ import { TasksRepository } from './Repositories/tasks.repository.js';
 import { toTaskResponse } from './tasks.mapper.js';
 import { toPaginatedResponse } from '../common/pagination.js';
 import { decodeTaskCursor, encodeTaskCursor } from './task-cursor.js';
+import { UserRole } from '../users/user-role.enum.js';
+import {
+  canDeleteTask,
+  canModifyTask,
+  type TaskActor,
+} from './tasks.policy.js';
 
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import type { TaskResponseDto } from './dto/task-response.dto.js';
@@ -51,12 +58,16 @@ export class TasksService {
     orgId: string,
     projectId: string,
     data: NewTask,
+    createdById: string,
   ): Promise<TaskResponseDto> {
+    // Creator attribution always comes from the verified identity
+    // parameter, never from client-supplied data.
     const taskData: NewTask = {
       title: data.title,
       description: data.description,
       priority: data.priority ?? 'MEDIUM',
       assigneeId: data.assigneeId,
+      createdById,
       dueDate: data.dueDate,
     };
     return this.unitOfWork.run(async ({ projects, tasks }) => {
@@ -80,7 +91,16 @@ export class TasksService {
     orgId: string,
     projectId: string,
     items: readonly NewTask[],
+    createdById: string,
   ): Promise<TaskResponseDto[]> {
+    const attributedItems: NewTask[] = items.map((item) => ({
+      title: item.title,
+      description: item.description,
+      priority: item.priority,
+      assigneeId: item.assigneeId,
+      createdById,
+      dueDate: item.dueDate,
+    }));
     return this.unitOfWork.run(async ({ projects, tasks }) => {
       const project = await projects.findByIdForUpdate(orgId, projectId);
       if (!project) throw new NotFoundException('Project not found');
@@ -94,7 +114,7 @@ export class TasksService {
         orgId,
         projectId,
         project.nextTaskNumber,
-        items,
+        attributedItems,
       );
       const updatedProject = await projects.update(orgId, projectId, {
         nextTaskNumber: project.nextTaskNumber + items.length,
@@ -178,7 +198,10 @@ export class TasksService {
     orgId: string,
     taskId: string,
     data: TaskPatch,
+    actor: TaskActor,
   ): Promise<TaskResponseDto> {
+    // Organization-scoped lookup first: another tenant's task is a 404,
+    // while a same-tenant task the actor may not modify is a 403.
     const task = await this.tasksRepository.findById(orgId, taskId);
     if (!task) throw new NotFoundException('Task not found');
     const project = await this.projectsService.getProjectForTask(
@@ -186,6 +209,16 @@ export class TasksService {
       task.projectId,
     );
     if (!project) throw new NotFoundException('Task not found');
+    if (!canModifyTask(actor, task)) {
+      throw new ForbiddenException('Not allowed to modify this task');
+    }
+    if (
+      actor.role === UserRole.MEMBER &&
+      data.assigneeId !== undefined &&
+      data.assigneeId !== task.assigneeId
+    ) {
+      throw new ForbiddenException('Members cannot change the assignee');
+    }
     if (project.status === 'ARCHIVED')
       throw new ConflictException('Cannot modify tasks in an archived project');
     if (
@@ -214,7 +247,11 @@ export class TasksService {
     return toTaskResponse(updatedTask, project.key);
   }
 
-  async deleteTask(orgId: string, taskId: string): Promise<void> {
+  async deleteTask(
+    orgId: string,
+    taskId: string,
+    actor: TaskActor,
+  ): Promise<void> {
     const task = await this.tasksRepository.findById(orgId, taskId);
     if (!task) throw new NotFoundException('Task not found');
     const project = await this.projectsService.getProjectForTask(
@@ -222,6 +259,9 @@ export class TasksService {
       task.projectId,
     );
     if (!project) throw new NotFoundException('Task not found');
+    if (!canDeleteTask(actor, task)) {
+      throw new ForbiddenException('Not allowed to delete this task');
+    }
     if (project.status === 'ARCHIVED')
       throw new ConflictException('Cannot delete tasks in an archived project');
     const deleted = await this.tasksRepository.delete(orgId, taskId);

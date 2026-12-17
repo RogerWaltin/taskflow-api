@@ -30,7 +30,10 @@ describe('paginated list responses (e2e)', () => {
     for (let index = 1; index <= 57; index += 1) {
       await api()
         .post('/api/v1/projects')
-        .set('X-Org-Id', orgId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgId }),
+        )
         .send({ key: `P${index}`, name: `Project ${index}` })
         .expect(201);
     }
@@ -43,7 +46,10 @@ describe('paginated list responses (e2e)', () => {
     ]) {
       const response = await api()
         .get(`/api/v1/projects?page=${page}&limit=20`)
-        .set('X-Org-Id', orgId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgId }),
+        )
         .expect(200);
 
       expect(response.body.data).toHaveLength(count);
@@ -57,7 +63,10 @@ describe('paginated list responses (e2e)', () => {
 
     const noResults = await api()
       .get('/api/v1/projects?status=ARCHIVED&page=1&limit=20')
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .expect(200);
     expect(noResults.body).toEqual({
       data: [],
@@ -66,26 +75,38 @@ describe('paginated list responses (e2e)', () => {
 
     await api()
       .get('/api/v1/projects?page=0&limit=20')
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .expect(400);
 
     await api()
       .get('/api/v1/projects?page=1&limit=101')
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .expect(400);
   });
 
   it('paginates tasks and returns the requested page metadata', async () => {
     const project = await api()
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ key: 'TASK', name: 'Task pagination project' })
       .expect(201);
 
     for (let index = 1; index <= 57; index += 1) {
       await api()
         .post(`/api/v1/projects/${project.body.id}/tasks`)
-        .set('X-Org-Id', orgId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgId }),
+        )
         .send({ title: `Task ${index}` })
         .expect(201);
     }
@@ -98,7 +119,10 @@ describe('paginated list responses (e2e)', () => {
     ]) {
       const response = await api()
         .get(`/api/v1/projects/${project.body.id}/tasks?page=${page}&limit=20`)
-        .set('X-Org-Id', orgId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, { organizationId: orgId }),
+        )
         .expect(200);
 
       expect(response.body.data).toHaveLength(count);
@@ -114,7 +138,10 @@ describe('paginated list responses (e2e)', () => {
       .get(
         `/api/v1/projects/${project.body.id}/tasks?status=DONE&page=1&limit=20`,
       )
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .expect(200);
     expect(noResults.body).toEqual({
       data: [],
@@ -123,7 +150,10 @@ describe('paginated list responses (e2e)', () => {
 
     await api()
       .get(`/api/v1/projects/${project.body.id}/tasks?page=1&limit=101`)
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .expect(400);
   });
 });

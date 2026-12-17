@@ -36,6 +36,7 @@ describe.skipIf(!safeTestDatabase)(
     const orgA = '11111111-1111-4111-8111-111111111111';
     const orgB = '22222222-2222-4222-8222-222222222222';
     const assigneeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const orgBUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
     let app: INestApplication<App>;
     let dataSource: DataSource;
@@ -59,7 +60,12 @@ describe.skipIf(!safeTestDatabase)(
       app = module.createNestApplication({ bodyParser: false });
       configureApp(app);
       await app.init();
-      authorization = issueTestAuthorization(app);
+      // The token subject must be a user that exists in the database:
+      // task creation now stores it as created_by_id (FK to users).
+      authorization = issueTestAuthorization(app, {
+        organizationId: orgA,
+        userId: assigneeId,
+      });
     });
 
     afterAll(async () => {
@@ -77,6 +83,7 @@ describe.skipIf(!safeTestDatabase)(
       await insertOrganization(dataSource, 'Organization A', orgA);
       await insertOrganization(dataSource, 'Organization B', orgB);
       await insertUser(dataSource, orgA, 'Assignee A', assigneeId);
+      await insertUser(dataSource, orgB, 'User B', orgBUserId);
     });
 
     async function createProject(
@@ -86,7 +93,13 @@ describe.skipIf(!safeTestDatabase)(
     ): Promise<{ id: string; key: string }> {
       const response = await api()
         .post('/api/v1/projects')
-        .set('X-Org-Id', organizationId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: organizationId,
+            userId: organizationId === orgB ? orgBUserId : assigneeId,
+          }),
+        )
         .send({ key, name })
         .expect(201);
 
@@ -100,7 +113,13 @@ describe.skipIf(!safeTestDatabase)(
     ): Promise<Record<string, unknown>> {
       const response = await api()
         .post(`/api/v1/projects/${projectId}/tasks`)
-        .set('X-Org-Id', organizationId)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: organizationId,
+            userId: organizationId === orgB ? orgBUserId : assigneeId,
+          }),
+        )
         .send(payload)
         .expect(201);
 
@@ -121,13 +140,25 @@ describe.skipIf(!safeTestDatabase)(
 
       const fetched = await api()
         .get(`/api/v1/projects/${created.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(fetched.body).toEqual(created);
 
       const listed = await api()
         .get('/api/v1/projects?sort=name')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         listed.body.data.map((project: { id: string }) => project.id),
@@ -141,7 +172,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const updated = await api()
         .patch(`/api/v1/projects/${created.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ name: 'Renamed', status: 'ARCHIVED' })
         .expect(200);
       expect(updated.body).toMatchObject({
@@ -152,12 +189,24 @@ describe.skipIf(!safeTestDatabase)(
 
       await api()
         .delete(`/api/v1/projects/${created.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(204);
 
       await api()
         .get(`/api/v1/projects/${created.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
     });
 
@@ -168,11 +217,23 @@ describe.skipIf(!safeTestDatabase)(
 
       const pageOne = await api()
         .get('/api/v1/projects?page=1&limit=2')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       const pageTwo = await api()
         .get('/api/v1/projects?page=2&limit=2')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
 
       expect(pageOne.body.meta).toMatchObject({
@@ -224,7 +285,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const listed = await api()
         .get(`/api/v1/projects/${project.id}/tasks`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         listed.body.data.map((task: { number: number }) => task.number),
@@ -233,7 +300,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const filtered = await api()
         .get(`/api/v1/projects/${project.id}/tasks?priority=HIGH`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         filtered.body.data.map((task: { number: number }) => task.number),
@@ -241,7 +314,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const unassigned = await api()
         .get(`/api/v1/projects/${project.id}/tasks?unassigned=true`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         unassigned.body.data.map((task: { number: number }) => task.number),
@@ -249,7 +328,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const updated = await api()
         .patch(`/api/v1/tasks/${first.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ title: 'Renamed task', status: 'IN_PROGRESS' })
         .expect(200);
       expect(updated.body).toMatchObject({
@@ -261,18 +346,36 @@ describe.skipIf(!safeTestDatabase)(
 
       const fetched = await api()
         .get(`/api/v1/tasks/${first.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(fetched.body).toEqual(updated.body);
 
       await api()
         .delete(`/api/v1/tasks/${first.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(204);
 
       await api()
         .get(`/api/v1/tasks/${first.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
     });
 
@@ -280,7 +383,13 @@ describe.skipIf(!safeTestDatabase)(
       const project = await createProject();
       const response = await api()
         .post(`/api/v1/projects/${project.id}/tasks/bulk`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({
           tasks: [
             { title: 'Bulk task one', priority: 'HIGH' },
@@ -315,7 +424,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const response = await api()
         .post(`/api/v1/projects/${project.id}/tasks/bulk`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ tasks })
         .expect(422);
 
@@ -341,7 +456,13 @@ describe.skipIf(!safeTestDatabase)(
       const project = await createProject();
       await api()
         .post(`/api/v1/projects/${project.id}/tasks/bulk`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ tasks: [] })
         .expect(400);
     });
@@ -353,7 +474,13 @@ describe.skipIf(!safeTestDatabase)(
       }));
       await api()
         .post(`/api/v1/projects/${project.id}/tasks/bulk`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ tasks })
         .expect(400);
     });
@@ -365,7 +492,13 @@ describe.skipIf(!safeTestDatabase)(
         Array.from({ length: 5 }, (_, index) =>
           api()
             .post(`/api/v1/projects/${project.id}/tasks`)
-            .set('X-Org-Id', orgA)
+            .set(
+              'Authorization',
+              issueTestAuthorization(app, {
+                organizationId: orgA,
+                userId: assigneeId,
+              }),
+            )
             .send({ title: `Concurrent task ${index + 1}` })
             .expect(201),
         ),
@@ -390,33 +523,69 @@ describe.skipIf(!safeTestDatabase)(
 
       await api()
         .get(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgB)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgB,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
 
       await api()
         .post(`/api/v1/projects/${project.id}/tasks`)
-        .set('X-Org-Id', orgB)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgB,
+            userId: assigneeId,
+          }),
+        )
         .send({ title: 'Cross-tenant task' })
         .expect(404);
 
       await api()
         .get(`/api/v1/projects/${project.id}/tasks`)
-        .set('X-Org-Id', orgB)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgB,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
 
       await api()
         .get(`/api/v1/tasks/${task.id}`)
-        .set('X-Org-Id', orgB)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgB,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
 
       await api()
         .delete(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgB)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgB,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
 
       await api()
         .get(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
     });
 
@@ -426,12 +595,24 @@ describe.skipIf(!safeTestDatabase)(
 
       await api()
         .delete(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(204);
 
       await api()
         .get(`/api/v1/tasks/${task.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(404);
 
       const rows = await dataSource.query<{ count: number }[]>(
@@ -453,7 +634,13 @@ describe.skipIf(!safeTestDatabase)(
           .get(
             `/api/v1/tasks?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
           )
-          .set('X-Org-Id', orgA)
+          .set(
+            'Authorization',
+            issueTestAuthorization(app, {
+              organizationId: orgA,
+              userId: assigneeId,
+            }),
+          )
           .expect(200);
         pages.push(response.body.data as Record<string, unknown>[]);
         cursor = response.body.meta.nextCursor as string | null;
@@ -467,13 +654,25 @@ describe.skipIf(!safeTestDatabase)(
 
       await api()
         .get('/api/v1/tasks?limit=20&cursor=not-a-valid-cursor')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(400);
 
       // MAX_PAGE_SIZE is the single configured source of truth (capped at 500 by env validation).
       await api()
         .get('/api/v1/tasks?limit=501')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(400);
     });
 
@@ -509,7 +708,13 @@ describe.skipIf(!safeTestDatabase)(
           .get(
             `/api/v1/tasks?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
           )
-          .set('X-Org-Id', orgA)
+          .set(
+            'Authorization',
+            issueTestAuthorization(app, {
+              organizationId: orgA,
+              userId: assigneeId,
+            }),
+          )
           .expect(200);
         titles.push(response.body.data[0].title as string);
         cursor = response.body.meta.nextCursor as string | null;
@@ -532,7 +737,13 @@ describe.skipIf(!safeTestDatabase)(
       });
       await api()
         .patch(`/api/v1/tasks/${assignedTask.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ status: 'IN_PROGRESS' })
         .expect(200);
       await createTask(projectA.id, { title: 'Unassigned TODO task' });
@@ -540,7 +751,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const projectResponse = await api()
         .get(`/api/v1/tasks?projectId=${projectA.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(projectResponse.body.data).toHaveLength(2);
       expect(
@@ -552,7 +769,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const statusResponse = await api()
         .get('/api/v1/tasks?status=IN_PROGRESS')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         statusResponse.body.data.map((task: { id: string }) => task.id),
@@ -560,7 +783,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const assigneeResponse = await api()
         .get(`/api/v1/tasks?assigneeId=${assigneeId}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
       expect(
         assigneeResponse.body.data.map((task: { id: string }) => task.id),
@@ -575,7 +804,13 @@ describe.skipIf(!safeTestDatabase)(
 
       const response = await api()
         .get('/api/v1/tasks')
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(200);
 
       expect(response.body.data).toHaveLength(1);
@@ -588,25 +823,49 @@ describe.skipIf(!safeTestDatabase)(
 
       await api()
         .patch(`/api/v1/projects/${project.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ status: 'ARCHIVED' })
         .expect(200);
 
       await api()
         .post(`/api/v1/projects/${project.id}/tasks`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ title: 'Blocked task' })
         .expect(409);
 
       await api()
         .patch(`/api/v1/tasks/${task.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .send({ title: 'Blocked update' })
         .expect(409);
 
       await api()
         .delete(`/api/v1/tasks/${task.id}`)
-        .set('X-Org-Id', orgA)
+        .set(
+          'Authorization',
+          issueTestAuthorization(app, {
+            organizationId: orgA,
+            userId: assigneeId,
+          }),
+        )
         .expect(409);
     });
 

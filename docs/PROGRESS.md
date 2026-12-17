@@ -10,9 +10,9 @@ Last reviewed: 2026-12-15
 
 - **Current phase:** Phase 4 — Authentication and authorization.
 - **Current working unit:** Checkpoint 5 — role-based access control and resource ownership.
-- **Current status:** Checkpoints 1–4 are merged into `main`. The learner reports that Checkpoint 4 was verified locally, including its refresh-token implementation. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
-- **Current focus:** Plan and implement Checkpoint 5 on a feature branch based on the latest `main`.
-- **Next action:** Create `phase4/checkpoint-5-rbac-ownership` and agree the implementation plan before coding.
+- **Current status:** Checkpoints 1–4 are merged into `main`. The learner reports that Checkpoint 4 was verified locally, including its refresh-token implementation. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off. Checkpoint 5 is implemented and tested on `phase4/checkpoint-5-rbac-ownership`; audit findings were repaired and the branch is ready for commit review.
+- **Current focus:** Review the repaired checkpoint diff before `/commit`.
+- **Next action:** `/commit` after the learner reviews the uncommitted changes.
 
 ## Status definitions
 
@@ -700,3 +700,28 @@ Implemented the refresh-token lifecycle on `phase4/checkpoint-4-refresh-token-ro
 ### Next action
 
 Proceed to Phase 4 Checkpoint 5: role-based access control and resource ownership. Create a feature branch from the updated `main` after agreeing the implementation plan.
+
+## Checkpoint — Phase 4 checkpoint 5: RBAC and resource ownership
+
+### Scope
+
+Implemented on `phase4/checkpoint-5-rbac-ownership` (build stage only). Role-based authorization, resource ownership policies, task creator attribution, and JWT-derived tenant identity for the existing project/task endpoints. User-management redesign, last-admin protection, rate limiting, and the lifecycle probe remain later Phase 4 work.
+
+### Implemented
+
+- Added `@Roles(...roles)` metadata (`src/auth/roles.decorator.ts`, `ROLES_KEY` via `SetMetadata`) and a global `RolesGuard` (`src/auth/roles.guard.ts`) registered through `APP_GUARD` immediately after `JwtAuthGuard`. It uses `Reflector.getAllAndOverride` for `@Public()` and role metadata (handler before controller), allows public and metadata-free routes, and returns 403 for insufficient role.
+- Replaced `X-Org-Id`/`@OrgId()` on all project and task routes with the verified `@CurrentUser()` identity (`org`, `sub`, `role`); deleted `org-id.decorator.ts`. Swagger no longer advertises the header.
+- Applied the RBAC matrix with `@Roles`: project create/update ADMIN/MANAGER, project delete ADMIN, bulk task creation ADMIN/MANAGER; reads and single-task creation open to all authenticated roles.
+- Added pure task ownership policies (`src/tasks/tasks.policy.ts`): `canModifyTask` (ADMIN/MANAGER any; MEMBER creator-or-assignee) and `canDeleteTask` (ADMIN/MANAGER any; MEMBER creator only), enforced in `TasksService` after the organization-scoped lookup (cross-tenant 404, same-tenant unauthorized 403). Members also cannot change `assigneeId`.
+- Added forward-only migration `1797417000000-TaskCreatorAttribution`: nullable `tasks.created_by_id` with a simple FK to `users(id)` `ON DELETE SET NULL` (nulls only `created_by_id`, never `organization_id`); registered in the CLI, schema-integration, and repository-test DataSources. `createdById` flows through the task domain type, both repositories, and the entity; it is excluded from `TaskPatch`, never accepted from request bodies, set from the verified `sub` on create/bulk-create, and not exposed in responses.
+- Added/updated tests: `RolesGuard` and task-policy unit specs, service/controller spec updates and ownership cases, a new HTTP RBAC e2e suite (`test/phase4-rbac.e2e-spec.ts`) covering the matrix, guard-before-pipe precedence, tenant isolation, forged headers, and legacy null-creator tasks, plus schema-integration creator cases. Existing e2e suites now send per-organization bearer tokens instead of `X-Org-Id`.
+- Added `docs/phase4-checkpoint-5.md` documenting the architecture, guard order, metadata semantics, 401/403/404 rules, and the migration.
+
+### Verification status
+
+- **Implemented and tested.** Format, lint, type-check, build, PostgreSQL-enabled unit/integration tests (38 files, 326 tests), PostgreSQL-enabled E2E tests (7 files, 45 tests), and `git diff --check` passed. Audit repairs added RolesGuard defense in depth, active/same-tenant creator validation, a tenant-safe composite creator FK, missing RBAC coverage, and updated documentation. The checkpoint is not demonstrated or signed off.
+- Phase 3 remains not formally signed off.
+
+### Next action
+
+Review the repaired uncommitted changes, then proceed to `/commit`. Do not treat this as Phase 4 sign-off.

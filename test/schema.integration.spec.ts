@@ -15,6 +15,7 @@ import { PhaseThreeIntegrityConstraints1765238400000 } from '../src/database/mig
 import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238401000-TaskFeedIndexes.js';
 import { PhaseFourAuthFoundation1797244200000 } from '../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { RefreshTokenSessions1797330600000 } from '../src/database/migrations/1797330600000-RefreshTokenSessions.js';
+import { TaskCreatorAttribution1797417000000 } from '../src/database/migrations/1797417000000-TaskCreatorAttribution.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -34,6 +35,7 @@ interface TaskInsertOptions {
   status?: string;
   priority?: string | null;
   assigneeId?: string | null;
+  createdById?: string | null;
   dueDate?: string | null;
 }
 
@@ -122,9 +124,9 @@ async function insertTask(
   await dataSource.query(
     `INSERT INTO tasks (
        id, organization_id, project_id, number, title, description,
-       status, priority, assignee_id, due_date, created_at, updated_at
+       status, priority, assignee_id, created_by_id, due_date, created_at, updated_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [
       id,
       options.organizationId,
@@ -135,6 +137,7 @@ async function insertTask(
       options.status ?? 'TODO',
       options.priority === undefined ? 'MEDIUM' : options.priority,
       options.assigneeId ?? null,
+      options.createdById ?? null,
       options.dueDate ?? null,
       CREATED_AT,
       CREATED_AT,
@@ -244,6 +247,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         TaskFeedIndexes1765238401000,
         PhaseFourAuthFoundation1797244200000,
         RefreshTokenSessions1797330600000,
+        TaskCreatorAttribution1797417000000,
       ],
       synchronize: false,
       installExtensions: false,
@@ -554,6 +558,14 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
           'REFERENCES users(organization_id, id)',
           'ON UPDATE CASCADE',
           'ON DELETE SET NULL (assignee_id)',
+        ],
+      },
+      tasks_created_by_id_fk: {
+        contype: 'f',
+        includes: [
+          'FOREIGN KEY (organization_id, created_by_id)',
+          'REFERENCES users(organization_id, id)',
+          'ON DELETE SET NULL (created_by_id)',
         ],
       },
       organizations_name_not_blank: {
@@ -943,6 +955,43 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
 
     expect(tasks).toEqual([
       { id: taskId, organization_id: orgId, assignee_id: null },
+    ]);
+  });
+
+  it('nulls only created_by_id without deleting the task or clearing the tenant when the creator is deleted', async () => {
+    const orgId = await insertOrganization(dataSource);
+    const creatorId = await insertUser(dataSource, orgId);
+    const projectId = await insertProject(dataSource, orgId, 'AB');
+    const legacyTaskId = await insertTask(dataSource, {
+      organizationId: orgId,
+      projectId,
+      number: 1,
+    });
+    const attributedTaskId = await insertTask(dataSource, {
+      organizationId: orgId,
+      projectId,
+      number: 2,
+      createdById: creatorId,
+    });
+
+    // Legacy rows predating attribution keep a null creator.
+    const before = await dataSource.query<
+      { id: string; created_by_id: string | null }[]
+    >('SELECT id, created_by_id FROM tasks ORDER BY number');
+    expect(before).toEqual([
+      { id: legacyTaskId, created_by_id: null },
+      { id: attributedTaskId, created_by_id: creatorId },
+    ]);
+
+    await dataSource.query('DELETE FROM users WHERE id = $1', [creatorId]);
+
+    const tasks = await dataSource.query<
+      { id: string; organization_id: string; created_by_id: string | null }[]
+    >('SELECT id, organization_id, created_by_id FROM tasks ORDER BY number');
+
+    expect(tasks).toEqual([
+      { id: legacyTaskId, organization_id: orgId, created_by_id: null },
+      { id: attributedTaskId, organization_id: orgId, created_by_id: null },
     ]);
   });
 

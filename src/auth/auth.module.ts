@@ -7,6 +7,7 @@ import { AccessTokenService } from './access-token.service.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { RolesGuard } from './roles.guard.js';
 
 @Module({
   controllers: [AuthController],
@@ -16,8 +17,14 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
     PasswordHasher,
     RefreshTokenService,
     {
+      // Order matters: authenticate first (JwtAuthGuard attaches the
+      // verified identity), then authorize by role (RolesGuard reads it).
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
     },
   ],
 })

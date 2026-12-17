@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
 import { TaskEntity } from '../../database/entities/task.entity.js';
+import { UserEntity } from '../../database/entities/user.entity.js';
 import type { PaginatedResult } from '../../common/pagination.js';
 import type {
   NewTask,
@@ -34,6 +35,7 @@ function toTask(entity: TaskEntity): Task {
     status: entity.status,
     priority: entity.priority,
     assigneeId: entity.assigneeId,
+    createdById: entity.createdById,
     dueDate: entity.dueDate ? entity.dueDate.toISOString() : null,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
@@ -53,12 +55,35 @@ export class PostgresTasksRepository extends TasksRepository {
     return this.source.getRepository(TaskEntity);
   }
 
+  /**
+   * The creator id comes from a JWT claim. JwtAuthGuard verifies the
+   * token statelessly, so the user may have been deleted or deactivated
+   * after issuance; inserting it would fail the created_by_id FK as an
+   * opaque 500. Resolve that here as an authentication failure instead:
+   * the creator must exist, be active, and belong to this organization.
+   * (A delete racing this check still hits the FK inside the caller's
+   * transaction, which rolls back — bounded by the short token TTL.)
+   */
+  private async assertCreatorUsable(
+    orgId: string,
+    createdById: string | null | undefined,
+  ): Promise<void> {
+    if (!createdById) return;
+    const creator = await this.source
+      .getRepository(UserEntity)
+      .findOneBy({ id: createdById, organizationId: orgId });
+    if (!creator || !creator.isActive) {
+      throw new UnauthorizedException('Invalid or expired access token');
+    }
+  }
+
   async create(
     orgId: string,
     projectId: string,
     taskNumber: number,
     data: NewTask,
   ): Promise<Task> {
+    await this.assertCreatorUsable(orgId, data.createdById);
     const saved = await this.repository.save(
       this.repository.create({
         organizationId: orgId,
@@ -69,6 +94,7 @@ export class PostgresTasksRepository extends TasksRepository {
         status: 'TODO',
         priority: data.priority ?? 'MEDIUM',
         assigneeId: data.assigneeId ?? null,
+        createdById: data.createdById ?? null,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
       }),
     );
@@ -87,6 +113,12 @@ export class PostgresTasksRepository extends TasksRepository {
   ): Promise<Task[]> {
     if (items.length === 0) return [];
 
+    // Bulk items share one creator (the verified caller); check each
+    // distinct creator id once.
+    for (const createdById of new Set(items.map((item) => item.createdById))) {
+      await this.assertCreatorUsable(orgId, createdById);
+    }
+
     const entities = items.map((data, index) =>
       this.repository.create({
         organizationId: orgId,
@@ -97,6 +129,7 @@ export class PostgresTasksRepository extends TasksRepository {
         status: 'TODO',
         priority: data.priority ?? 'MEDIUM',
         assigneeId: data.assigneeId ?? null,
+        createdById: data.createdById ?? null,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
       }),
     );
