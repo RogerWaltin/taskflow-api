@@ -9,10 +9,10 @@ Last reviewed: 2026-12-15
 ## Current position
 
 - **Current phase:** Phase 4 — Authentication and authorization.
-- **Current working unit:** Checkpoint 4 — refresh tokens, rotation, reuse detection, logout.
-- **Current status:** Checkpoints 1–3 are merged. Checkpoint 4 is implemented on `phase4/checkpoint-4-refresh-token-rotation`; local build, lint, type-check, formatting, unit tests, PostgreSQL integration tests, and HTTP/concurrency verification are pending. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
-- **Current focus:** Pull and verify Checkpoint 4 locally, apply the refresh-token migration to a dedicated test database, and exercise refresh rotation, replay, logout, and concurrent refresh requests.
-- **Next action:** Run the verification commands in `docs/phase4-checkpoint-4.md`; fix failures before review or PR creation.
+- **Current working unit:** Checkpoint 5 — role-based access control and resource ownership.
+- **Current status:** Checkpoints 1–4 are merged into `main`. The learner reports that Checkpoint 4 was verified locally, including its refresh-token implementation. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Plan and implement Checkpoint 5 on a feature branch based on the latest `main`.
+- **Next action:** Create `phase4/checkpoint-5-rbac-ownership` and agree the implementation plan before coding.
 
 ## Status definitions
 
@@ -37,7 +37,7 @@ Do not collapse these states into a single "done" label.
 | Phase 2 — Lab 4: query validation                                   | Implemented and tested                                                                                         | Parts 1–4 implemented; query scenarios manually exercised and unit/E2E regressions pass. Phase 2-wide acceptance review and sign-off remain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Phase 2 — Lab 5: custom pipes                                       | Implemented and tested                                                                                         | Parts 1–4 implemented; endpoint integration, repeated-parameter rejection, allow-listed sorting, unit/E2E regressions and final checks verified. Phase 2-wide acceptance and sign-off remain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 and transaction checkpoint implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. Checkpoint 1 adds a narrow `UnitOfWork` transaction boundary, pessimistic project-row locking, atomic task-number allocation, atomic project deletion, and concurrency/rollback coverage. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Keyset pagination and bulk task creation are implemented; AC3.4 execution, N+1 query-count capture, EXPLAIN/index capture, and full acceptance demonstration remain outstanding. |
-| Phase 4 — Authentication and authorization                          | Checkpoint 1 merged; Checkpoint 2 implemented, verification pending | Phase 3 is not formally signed off; proceeding with Phase 4 was explicitly authorized by the learner. Checkpoint 2 adds login and HS256 access-token issuance; local verification remains outstanding. |
+| Phase 4 — Authentication and authorization                          | Checkpoints 1–4 merged; Checkpoint 4 locally verified (learner-reported) | Checkpoints 1–4 are merged into `main`. The learner reports that Checkpoint 4 was verified locally. Checkpoint 5 (RBAC and resource ownership) is next. Phase 3 remains not formally signed off; proceeding with Phase 4 was explicitly authorized by the learner. |
 | Phase 5 — Observability and error handling                          | Not started                                                                                                    | Depends on Phase 4 sign-off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Phase 6 — Caching, domain events and background jobs                | Not started                                                                                                    | Depends on Phase 5 sign-off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Phase 7 — Automated testing and production readiness                | Not started                                                                                                    | Depends on Phase 6 sign-off. Resolve the curriculum's Jest examples vs repository's current Vitest setup at kickoff.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -97,7 +97,6 @@ The learner reported Lab 2 as finished on 2026-11-26. This progress update recor
 - `git diff --check`: passed.
 - Audit correction (2026-11-27): introduced `PaginationOptionsPipe` to apply configured page defaults and maximums to project/task list queries. Focused verification is recorded below.
 - `npm install @nestjs/mapped-types` reported engine warnings because the environment is Node 24.14.0 while some existing Nest tooling dependencies require Node 24.15.0 or newer; install completed.
-
 Audit follow-up (2026-11-27): added regression coverage for null non-nullable fields, preserved `URGENT` priority through the shared create/update allow-list, and configured E2E apps through `configureApp(app)`.
 
 Part 3 (2026-11-27): introduced explicit public response DTO shapes and field-by-field mappers for projects and tasks. Service/controller response types and mapper tests were updated. At that point, standardized pagination and HTTP examples remained; Parts 4–5 below record their completion.
@@ -197,7 +196,6 @@ On 2026-12-01, the learner reported that their mentor approved moving on to Phas
 - Manually exercised the project and task endpoints. Valid checks covered pagination, project `sort=name,key`, descending project sort, task multi-status/multi-priority filtering, task `sort=-priority,createdAt`, assignee filtering, and assigned/unassigned filtering.
 - Confirmed HTTP 400 responses for invalid page/limit values, unsupported/duplicate/empty/excess sort terms, invalid task boolean/UUID/enums, and conflicting `unassigned=true` plus `assigneeId`.
 - No new automated acceptance-specific E2E tests were added; verification follows the requested manual-exercise approach. Existing automated tests were run as regression checks.
-
 ### Verification
 
 - `npm test`: passed (171 tests across 17 files).
@@ -297,8 +295,7 @@ The learner reviews Lab 1 and explicitly authorizes Lab 2: relational model, for
 - Added a composite `tasks → projects` foreign key on `(organization_id, project_id)` and a composite `tasks → users` assignee foreign key on `(organization_id, assignee_id)` with `ON DELETE SET NULL (assignee_id)`. This makes cross-tenant references invalid at the database level.
 - Kept project keys non-unique within an organization, preserving the Phase 2 behavior. Task numbers are unique per `(organization_id, project_id)`.
 - Added `src/database/data-source.ts` for the TypeORM CLI and `src/database/seed.ts` with fixed UUIDs and timestamps for two organizations, three users, three projects, and four tasks. Seed inserts use `ON CONFLICT (id) DO UPDATE`, so repeated runs restore the same rows.
-- Added `db:migrate`, `db:migration:show`, and `db:seed` scripts. They build first, then load `.env` through Node's `--env-file-if-exists` support. No `down` command was added because migrations are forward-only.
-- Registered the four entities in `DatabaseModule`; `synchronize` remains `false`.
+- Added `db:migrate`, `db:migration:show`, and `db:seed` scripts. They build first, then load `.env` through Node's `--env-file-if-exists` support. No `down` command was added because migrations are forward-only.- Registered the four entities in `DatabaseModule`; `synchronize` remains `false`.
 - Documented migration, seed, and opt-in schema-test commands in `README.md`, and documented `DATABASE_TEST_URL` in `.env.example`.
 - Added `test/schema.integration.spec.ts` for real DDL, constraints, indexes, cross-tenant rejection, and repeatable seed data, plus a unit test proving the migration refuses to reverse.
 
@@ -398,7 +395,6 @@ This checkpoint replaces in-memory persistence with PostgreSQL repositories behi
 ### Verification
 
 Verified on 2026-12-03 against an isolated temporary PostgreSQL 18.3 cluster on port `5434` because Docker was unavailable. The local PostgreSQL service on port `5432` was not modified. Destructive suites were run with `--no-file-parallelism` because they share and truncate one test database.
-
 - `npx vitest run --no-file-parallelism test/projects.repository.integration.spec.ts test/tasks.repository.integration.spec.ts`: passed 21 tests across 2 files.
 - `npx vitest run --config ./vitest.config.e2e.ts --no-file-parallelism test/postgres-api.e2e-spec.ts`: passed 6 tests.
 - `DATABASE_TEST_URL=... npm test -- --no-file-parallelism`: passed 236 tests across 25 files, including the schema, connection, project repository, and task repository integration suites.
@@ -497,8 +493,7 @@ Implement the organization-wide `GET /api/v1/tasks` feed using keyset pagination
 
 - Added cursor unit tests for millisecond and microsecond timestamp round-trips and malformed values. Extended the PostgreSQL API suite with a microsecond-boundary pagination test, project/status/assignee filter coverage, and a page-size ceiling assertion.
 - No tests, linting, type-checking, formatting checks, build, or database verification were run during this remote update. The new PostgreSQL tests still require the opt-in test database. Do not treat this checkpoint as verified until local checks are run.
-- AC3.7 is implemented but not demonstrated. The 45-task 20/20/5 cursor walk and garbage-cursor HTTP 400 still need local execution.
-- Organization isolation is enforced in the repository query, but a live cross-organization HTTP test has not been run for this new endpoint.
+- AC3.7 is implemented but not demonstrated. The 45-task 20/20/5 cursor walk and garbage-cursor HTTP 400 still need local execution.- Organization isolation is enforced in the repository query, but a live cross-organization HTTP test has not been run for this new endpoint.
 - Bulk creation, N+1 statement-count evidence, EXPLAIN/index evidence, and the remaining Phase 3 acceptance criteria are outside this checkpoint.
 
 ### Next action
@@ -597,8 +592,7 @@ Implemented the agreed first Phase 4 checkpoint: account schema foundations, Arg
 - Added a unique organization slug and a forward-only migration. Existing accounts receive a non-usable password sentinel and are marked inactive; existing users default to MEMBER.
 - Added a global unique email constraint because the upcoming login contract identifies accounts by email. The migration fails with a clear message if legacy data contains duplicate email addresses across organizations.
 - Added an Argon2id password-hashing provider using 19 MiB memory, 2 iterations, 1 lane, and a 32-byte digest. The PHC-encoded hash preserves its salt and parameters. A verify method is available for checkpoint 2.
-- Added `POST /api/v1/auth/register`. It normalizes email, hashes the password, and creates the organization plus first ADMIN user inside one TypeORM transaction.
-- Registration explicitly assigns ADMIN and active=true; the request DTO has no role property, so the existing global whitelist/forbid policy rejects role over-posting.
+- Added `POST /api/v1/auth/register`. It normalizes email, hashes the password, and creates the organization plus first ADMIN user inside one TypeORM transaction.- Registration explicitly assigns ADMIN and active=true; the request DTO has no role property, so the existing global whitelist/forbid policy rejects role over-posting.
 - Added a safe response mapping, unit tests, HTTP examples, migration registration, and an Argon2 benchmark script.
 - Added the migration to both the CLI DataSource and the PostgreSQL integration-test DataSource.
 - Kept generated organization slugs deterministic in the Phase 3 seed and documented the new public registration route as public in Swagger.
@@ -684,7 +678,7 @@ Pull this branch locally and run the complete verification commands in `docs/pha
 
 ### Scope
 
-Implemented the refresh-token lifecycle on `phase4/checkpoint-4-refresh-token-rotation`. This is an implementation record only; it is not a claim that local checks, PostgreSQL tests, or HTTP demonstrations have passed.
+Implemented the refresh-token lifecycle on `phase4/checkpoint-4-refresh-token-rotation`. The learner subsequently merged Checkpoint 4 into `main` and reports that local verification passed.
 
 ### Implemented
 
@@ -697,15 +691,12 @@ Implemented the refresh-token lifecycle on `phase4/checkpoint-4-refresh-token-ro
 - Added `POST /auth/logout`, which revokes the family and returns 204 for malformed, unknown, or already-revoked tokens.
 - Updated auth response DTOs, Swagger metadata, HTTP examples, checkpoint documentation, and ADR 0002.
 - Added focused tests for token signing/verification, registration/login session issuance, rotation, replay, concurrent-update loss handling, and logout.
-
 ### Verification status and evidence gaps
 
-- This implementation was written through GitHub repository operations; no local checkout or PostgreSQL connection was available in this session.
-- No build, type-check, lint, format check, unit suite, E2E suite, migration run, or live HTTP request was executed here.
-- The concurrent refresh behavior has focused unit coverage for the conditional-update loser path, but the required real PostgreSQL two-request race has not been executed.
-- Do not mark the checkpoint tested or demonstrated until local checks and the database-backed HTTP scenarios pass.
+- The learner reports that local verification passed and that Checkpoint 4 has been merged into `main`.
+- This progress entry records learner-reported local verification; exact command output and individual acceptance-criterion evidence were not supplied here, so no specific command results or AC demonstrations are asserted.
 - Phase 3 remains not formally signed off.
 
 ### Next action
 
-Pull this branch locally and follow `docs/phase4-checkpoint-4.md`. In particular, run two refresh requests concurrently with the same token, confirm one returns 200 and the other 401, then confirm the replacement token from the winner is rejected after family revocation.
+Proceed to Phase 4 Checkpoint 5: role-based access control and resource ownership. Create a feature branch from the updated `main` after agreeing the implementation plan.
