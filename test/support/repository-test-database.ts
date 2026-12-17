@@ -8,6 +8,7 @@ import { PhaseThreeIntegrityConstraints1765238400000 } from '../../src/database/
 import { TaskFeedIndexes1765238401000 } from '../../src/database/migrations/1765238401000-TaskFeedIndexes.js';
 import { PhaseFourAuthFoundation1797244200000 } from '../../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { RefreshTokenSessions1797330600000 } from '../../src/database/migrations/1797330600000-RefreshTokenSessions.js';
+import { TaskCreatorAttribution1797417000000 } from '../../src/database/migrations/1797417000000-TaskCreatorAttribution.js';
 
 const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
@@ -29,6 +30,7 @@ export async function createMigratedTestDataSource(
       TaskFeedIndexes1765238401000,
       PhaseFourAuthFoundation1797244200000,
       RefreshTokenSessions1797330600000,
+      TaskCreatorAttribution1797417000000,
     ],
     synchronize: false,
     installExtensions: false,
@@ -69,9 +71,12 @@ export async function insertUser(
   name = `User ${randomUUID()}`,
   id = randomUUID(),
 ): Promise<string> {
+  // Test accounts are active users: the Phase 4 schema defaults
+  // is_active to false for legacy rows, and repository creator checks
+  // (and login semantics) require an active creator.
   await dataSource.query(
-    `INSERT INTO users (id, organization_id, email, name, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+    `INSERT INTO users (id, organization_id, email, name, is_active, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, TRUE, $5, $6)`,
     [
       id,
       organizationId,

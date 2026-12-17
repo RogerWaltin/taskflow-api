@@ -7,6 +7,7 @@ import { PhaseThreeIntegrityConstraints1765238400000 } from './migrations/176523
 import { TaskFeedIndexes1765238401000 } from './migrations/1765238401000-TaskFeedIndexes.js';
 import { PhaseFourAuthFoundation1797244200000 } from './migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { RefreshTokenSessions1797330600000 } from './migrations/1797330600000-RefreshTokenSessions.js';
+import { TaskCreatorAttribution1797417000000 } from './migrations/1797417000000-TaskCreatorAttribution.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -26,6 +27,7 @@ export const AppDataSource = new DataSource({
     TaskFeedIndexes1765238401000,
     PhaseFourAuthFoundation1797244200000,
     RefreshTokenSessions1797330600000,
+    TaskCreatorAttribution1797417000000,
   ],
   synchronize: false,
   installExtensions: false,

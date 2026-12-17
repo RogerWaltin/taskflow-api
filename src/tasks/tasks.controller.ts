@@ -27,7 +27,10 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
-import { OrgId } from '../common/decorators/org-id.decorator.js';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
+import type { AccessTokenPayload } from '../auth/access-token.service.js';
+import { UserRole } from '../users/user-role.enum.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
 import { ParseCsvEnumPipe } from '../common/pipes/parse-csv-enum.pipe.js';
@@ -83,12 +86,12 @@ export class TasksController {
   })
   @ApiBadRequestResponse({ description: 'Invalid query parameter or cursor.' })
   getTaskFeed(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Query(PaginationOptionsPipe) query: TaskFeedQueryDto,
     @Query('status', new ParseCsvEnumPipe(TASK_STATUSES))
     status?: TaskStatus[],
   ) {
-    return this.tasksService.getTaskFeed(orgId, {
+    return this.tasksService.getTaskFeed(user.org, {
       projectId: query.projectId,
       status,
       assigneeId: query.assigneeId,
@@ -115,16 +118,22 @@ export class TasksController {
     description: 'Task field validation failed.',
   })
   async createTask(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Body() payload: CreateTaskDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<TaskResponseDto> {
-    const task = await this.tasksService.createTask(orgId, projectId, payload);
+    const task = await this.tasksService.createTask(
+      user.org,
+      projectId,
+      payload,
+      user.sub,
+    );
     response.setHeader('Location', `/api/v1/tasks/${task.id}`);
     return task;
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Post('projects/:projectId/tasks/bulk')
   @ApiOperation({
     summary: 'Bulk-create tasks',
@@ -146,11 +155,16 @@ export class TasksController {
     description: 'One or more task items failed validation.',
   })
   bulkCreateTasks(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Body() payload: BulkCreateTasksDto,
   ): Promise<TaskResponseDto[]> {
-    return this.tasksService.bulkCreateTasks(orgId, projectId, payload.tasks);
+    return this.tasksService.bulkCreateTasks(
+      user.org,
+      projectId,
+      payload.tasks,
+      user.sub,
+    );
   }
 
   @Get('projects/:projectId/tasks')
@@ -201,7 +215,7 @@ export class TasksController {
     description: 'Project not found in this organization.',
   })
   getProjectTasks(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
     @Query(PaginationOptionsPipe) filters: TaskFiltersDto,
     @Query('status', new ParseCsvEnumPipe(TASK_STATUSES))
@@ -211,7 +225,7 @@ export class TasksController {
     @Query('sort', new ParseSortPipe(TASK_SORT_FIELDS, TASK_DEFAULT_SORT_QUERY))
     sort: readonly TaskSort[] = TASK_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<TaskResponseDto>> {
-    return this.tasksService.getProjectTasks(orgId, projectId, {
+    return this.tasksService.getProjectTasks(user.org, projectId, {
       ...filters,
       status,
       priority,
@@ -226,10 +240,10 @@ export class TasksController {
   @ApiBadRequestResponse({ description: 'The task ID is not a UUIDv4.' })
   @ApiNotFoundResponse({ description: 'Task not found in this organization.' })
   getTask(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
   ): Promise<TaskResponseDto> {
-    return this.tasksService.getTask(orgId, taskId);
+    return this.tasksService.getTask(user.org, taskId);
   }
 
   @Patch('tasks/:taskId')
@@ -245,11 +259,14 @@ export class TasksController {
     description: 'Invalid field values or disallowed task status transition.',
   })
   updateTask(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
     @Body() payload: UpdateTaskDto,
   ): Promise<TaskResponseDto> {
-    return this.tasksService.updateTask(orgId, taskId, payload);
+    return this.tasksService.updateTask(user.org, taskId, payload, {
+      id: user.sub,
+      role: user.role,
+    });
   }
 
   @Delete('tasks/:taskId')
@@ -263,9 +280,12 @@ export class TasksController {
     description: 'Cannot delete tasks in an archived project.',
   })
   deleteTask(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string,
   ): Promise<void> {
-    return this.tasksService.deleteTask(orgId, taskId);
+    return this.tasksService.deleteTask(user.org, taskId, {
+      id: user.sub,
+      role: user.role,
+    });
   }
 }

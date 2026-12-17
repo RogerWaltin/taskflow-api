@@ -25,7 +25,10 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
-import { OrgId } from '../common/decorators/org-id.decorator.js';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
+import type { AccessTokenPayload } from '../auth/access-token.service.js';
+import { UserRole } from '../users/user-role.enum.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
 import { ParseCsvEnumPipe } from '../common/pipes/parse-csv-enum.pipe.js';
@@ -83,7 +86,7 @@ export class ProjectsController {
     description: 'Invalid pagination, status, or sort query.',
   })
   fetchProjects(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Query(PaginationOptionsPipe) filters: ProjectFiltersDto,
     @Query('status', new ParseCsvEnumPipe(PROJECT_STATUSES))
     status?: ProjectStatus[],
@@ -93,7 +96,7 @@ export class ProjectsController {
     )
     sort: readonly ProjectSort[] = PROJECT_DEFAULT_SORT,
   ): Promise<PaginatedResponseDto<ProjectResponseDto>> {
-    return this.projectsService.fetchProjects(orgId, {
+    return this.projectsService.fetchProjects(user.org, {
       ...filters,
       status,
       sort,
@@ -109,12 +112,13 @@ export class ProjectsController {
     description: 'Project not found in this organization.',
   })
   fetchProject(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ): Promise<ProjectResponseDto> {
-    return this.projectsService.fetchOne(orgId, id);
+    return this.projectsService.fetchOne(user.org, id);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Post()
   @ApiOperation({ summary: 'Create a project' })
   @ApiCreatedResponse({ type: ProjectResponseDto })
@@ -123,12 +127,13 @@ export class ProjectsController {
     description: 'Project field validation failed.',
   })
   createProject(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Body() payload: CreateProjectDto,
   ): Promise<ProjectResponseDto> {
-    return this.projectsService.createProject(orgId, payload);
+    return this.projectsService.createProject(user.org, payload);
   }
 
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Patch(':id')
   @ApiOperation({ summary: 'Update a project' })
   @ApiParam({ name: 'id', format: 'uuid' })
@@ -143,13 +148,14 @@ export class ProjectsController {
     description: 'Project field validation failed.',
   })
   updateProject(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() payload: UpdateProjectDto,
   ): Promise<ProjectResponseDto> {
-    return this.projectsService.updateProject(orgId, id, payload);
+    return this.projectsService.updateProject(user.org, id, payload);
   }
 
+  @Roles(UserRole.ADMIN)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a project' })
@@ -163,9 +169,9 @@ export class ProjectsController {
     description: 'Project cannot be deleted while it contains tasks.',
   })
   deleteProject(
-    @OrgId() orgId: string,
+    @CurrentUser() user: AccessTokenPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.projectsService.deleteProject(orgId, id);
+    return this.projectsService.deleteProject(user.org, id);
   }
 }

@@ -127,6 +127,30 @@ export class TaskEntity {
   ])
   assignee!: UserEntity | null;
 
+  // Nullable: tasks created before authenticated creator attribution
+  // have no creator, and deleting a user must not delete their tasks.
+  // Composite FK (organization_id, created_by_id) like the assignee FK,
+  // so the creator must be in the task's organization; the migration's
+  // column-list ON DELETE SET NULL (created_by_id) can never clear
+  // organization_id.
+  @Column({ name: 'created_by_id', type: 'uuid', nullable: true })
+  createdById!: string | null;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: true,
+    onDelete: 'SET NULL',
+    onUpdate: 'CASCADE',
+  })
+  @JoinColumn([
+    {
+      name: 'organization_id',
+      referencedColumnName: 'organizationId',
+      foreignKeyConstraintName: 'tasks_created_by_id_fk',
+    },
+    { name: 'created_by_id', referencedColumnName: 'id' },
+  ])
+  createdBy!: UserEntity | null;
+
   @Column({ name: 'due_date', type: 'timestamptz', nullable: true })
   dueDate!: Date | null;
 

@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -105,6 +106,55 @@ describe.skipIf(!safeTestDatabase)(
       >('SELECT number, status, priority FROM tasks WHERE id = $1', [task.id]);
 
       expect(rows).toEqual([{ number: 1, status: 'TODO', priority: 'MEDIUM' }]);
+    });
+
+    it('persists createdById and reloads it through findById', async () => {
+      const task = await repository.create(orgId, projectId, 1, {
+        title: 'Attributed task',
+        createdById: assigneeId,
+      });
+
+      expect(task.createdById).toBe(assigneeId);
+      await expect(repository.findById(orgId, task.id)).resolves.toMatchObject({
+        createdById: assigneeId,
+      });
+      const rows = await dataSource.query<{ created_by_id: string }[]>(
+        'SELECT created_by_id FROM tasks WHERE id = $1',
+        [task.id],
+      );
+      expect(rows).toEqual([{ created_by_id: assigneeId }]);
+    });
+
+    it('rejects a creator that does not exist instead of failing the FK', async () => {
+      await expect(
+        repository.create(orgId, projectId, 1, {
+          title: 'Ghost creator',
+          createdById: '99999999-9999-4999-8999-999999999999',
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects a creator from another organization', async () => {
+      const foreignCreator = await insertUser(dataSource, otherOrgId);
+      await expect(
+        repository.create(orgId, projectId, 1, {
+          title: 'Foreign creator',
+          createdById: foreignCreator,
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects an inactive creator', async () => {
+      await dataSource.query(
+        'UPDATE users SET is_active = FALSE WHERE id = $1',
+        [assigneeId],
+      );
+      await expect(
+        repository.create(orgId, projectId, 1, {
+          title: 'Inactive creator',
+          createdById: assigneeId,
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
     it('persists optional fields and reloads them in the domain shape', async () => {

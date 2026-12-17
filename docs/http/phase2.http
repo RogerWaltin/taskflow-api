@@ -1,3 +1,6 @@
+# NOTE (Phase 4 checkpoint 5): the organization header below is historical.
+# Tenant context now comes only from the Bearer access token; see
+# docs/http/phase4-rbac.http. These Phase 2 requests will return 401.
 # TaskFlow — Phase 2 query validation requests
 #
 # Run against a local app started with `npm run start:dev`.

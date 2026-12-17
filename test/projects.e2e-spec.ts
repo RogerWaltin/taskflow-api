@@ -30,13 +30,19 @@ describe('Projects BUG-03 (e2e)', () => {
   it('rejects nextTaskNumber mass assignment and keeps task numbering sequential', async () => {
     const created = await api()
       .post('/api/v1/projects')
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ key: 'BUG03', name: 'BUG-03 verification' })
       .expect(201);
 
     const rejected = await api()
       .patch(`/api/v1/projects/${created.body.id}`)
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ nextTaskNumber: 50 })
       .expect(400);
 
@@ -44,7 +50,10 @@ describe('Projects BUG-03 (e2e)', () => {
 
     const updated = await api()
       .patch(`/api/v1/projects/${created.body.id}`)
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ name: 'Renamed verification project' })
       .expect(200);
 
@@ -57,13 +66,19 @@ describe('Projects BUG-03 (e2e)', () => {
 
     const firstTask = await api()
       .post(`/api/v1/projects/${created.body.id}/tasks`)
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ title: 'First task' })
       .expect(201);
 
     const secondTask = await api()
       .post(`/api/v1/projects/${created.body.id}/tasks`)
-      .set('X-Org-Id', orgId)
+      .set(
+        'Authorization',
+        issueTestAuthorization(app, { organizationId: orgId }),
+      )
       .send({ title: 'Second task' })
       .expect(201);
 
