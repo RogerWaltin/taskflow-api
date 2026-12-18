@@ -4,15 +4,15 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-15
+Last reviewed: 2026-12-18
 
 ## Current position
 
 - **Current phase:** Phase 4 — Authentication and authorization.
-- **Current working unit:** Checkpoint 6 — user management, last-admin protection, rate limiting, lifecycle probe.
-- **Current status:** Checkpoints 1–5 are merged into `main` (Checkpoint 5 merged via PR #17, merge commit `db3f2f9`; the earlier "awaiting review" wording for Checkpoint 5 below is superseded by that merge). Checkpoint 6 is implemented on `phase4/checkpoint-6-user-management-rate-limiting` (build stage: committed and pushed, formal `/test` verification still outstanding). Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
-- **Current focus:** Run `/test` for Checkpoint 6, then `/audit` and `/commit`.
-- **Next action:** `/test`.
+- **Current working unit:** Checkpoint 7 — security drills, regression testing, and phase-wide verification.
+- **Current status:** Checkpoints 1–6 are merged into `main` (Checkpoint 5 via PR #17 `db3f2f9`; Checkpoint 6 via PR #18 merge commit `d669d24`). The full CI suite was run locally against Checkpoint 6 and passed (345 unit/integration + 56 E2E at that time, PostgreSQL-backed), so Checkpoint 6's earlier "verification outstanding" note below is superseded; acceptance criteria remain not demonstrated until the learner's viva. Checkpoint 7 is implemented on `phase4/checkpoint-7-security-drills`: AC4.1–AC4.11 verification matrix, three new drill suites, viva study guide, and a full-suite re-run (347 unit/integration + 74 E2E, all passing). Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Learner review of the Checkpoint 7 evidence, then `/audit`.
+- **Next action:** `/audit`, then the Phase 4 viva. Phase 4 is not signed off.
 
 ## Status definitions
 
@@ -754,3 +754,30 @@ Implemented on `phase4/checkpoint-6-user-management-rate-limiting` (build stage)
 ### Next action
 
 Run `/test` on `phase4/checkpoint-6-user-management-rate-limiting`, including the opt-in PostgreSQL last-admin concurrency spec against the test database.
+
+> Reconciliation (2026-12-18): that `/test` run was subsequently performed and passed in full (345 unit/integration + 56 E2E, PostgreSQL-backed), and Checkpoint 6 was merged via PR #18 (`d669d24`). The "implemented only" wording above is superseded; no viva/sign-off is implied.
+
+## Checkpoint — Phase 4 checkpoint 7: security drills and phase-wide verification
+
+### Scope
+
+Implemented on `phase4/checkpoint-7-security-drills` (build stage). Verification/evidence checkpoint over the merged Checkpoint 1–6 implementation: AC4.1–AC4.11 audit, missing-drill suites, ADR accuracy fix, Argon2 benchmark, final-verification matrix, and viva study guide. No production behaviour changes; no Phase 5/6/7 work.
+
+### Implemented
+
+- Added `test/phase4-token-rejection.e2e-spec.ts` (AC4.2 HTTP variants: expired, tampered payload/signature, `alg: none`, refresh-secret-signed, refresh-as-access, wrong iss/aud — each 401 + `WWW-Authenticate: Bearer`).
+- Added `test/phase4-sensitive-data.e2e-spec.ts` + `test/support/fake-auth-data-source.ts` (AC4.1 byte-identical login failures and inactive rejection over HTTP; AC4.4 over-posting creates nothing; AC4.10 deep scan of serialized bodies — no `passwordHash`/`tokenHash`/`password` keys, issued tokens only in token-issuing responses).
+- Added `test/phase4-rate-limit-defaults.e2e-spec.ts` (AC4.9: default-config 11th login → 429 + `Retry-After`) and rate-limit default/rejection cases in `src/config/env.validation.spec.ts`.
+- Corrected two stale lines in `docs/adr/0001-access-token-validation.md` (public-route list; refresh re-reads user and requires active).
+- Added `docs/phase4-final-verification.md` (AC4.1–AC4.11 matrix with implementation/test/command/result/status per criterion, architectural audit, findings) and `docs/phase4-viva-study-guide.md` (V4.1–V4.12 with exact curriculum wording and ★ markers).
+
+### Verification status
+
+- **Implemented and tested.** Full CI-shaped run on this branch with PostgreSQL (Compose, `taskflow_test`, serial): format check (after reformatting one new spec), lint, type-check, build all pass; `npm test` 41 files / 347 tests passed (includes `last-admin.integration.spec.ts` concurrency proof); `npm run test:e2e` 12 files / 74 tests passed; `npm run auth:benchmark` median 31.9 ms (19 MiB, t=2, p=1, 32-byte — below the curriculum's ~100–300 ms band on this fast host; parameters unchanged, deviation recorded in the verification doc); `git diff --check` passed.
+- AC4.1–AC4.11 are recorded as demonstrated in `docs/phase4-final-verification.md` on the strength of the tests/drills above. That is evidence for the criteria, **not** a Phase 4 sign-off: hosted CI for this branch was not checked, and the learner viva (V4.1–V4.12) has not been taken.
+- Findings: no Critical or open Important findings. Minor: ADR staleness (fixed), Argon2 timing vs target band (recorded, parameters unchanged), pre-existing `process.env` in the TypeORM CLI data-source file (recorded).
+- Phase 3 remains not formally signed off.
+
+### Next action
+
+Learner reviews the Checkpoint 7 evidence, then `/audit`. Do not treat this as Phase 4 sign-off; the viva remains.

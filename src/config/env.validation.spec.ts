@@ -53,6 +53,26 @@ describe('environment validation', () => {
     ).toThrow(/JWT_REFRESH_SECRET/);
   });
 
+  it('provides the Phase 4 auth rate-limit defaults (10 per 60 seconds)', () => {
+    const config = validateEnvironment(baseConfig);
+
+    expect(config.AUTH_RATE_LIMIT_MAX).toBe(10);
+    expect(config.AUTH_RATE_LIMIT_WINDOW_SECONDS).toBe(60);
+  });
+
+  it('rejects non-positive auth rate-limit values', () => {
+    expect(() =>
+      validateEnvironment({ ...baseConfig, AUTH_RATE_LIMIT_MAX: 0 }),
+    ).toThrow(/AUTH_RATE_LIMIT_MAX/);
+
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        AUTH_RATE_LIMIT_WINDOW_SECONDS: 0,
+      }),
+    ).toThrow(/AUTH_RATE_LIMIT_WINDOW_SECONDS/);
+  });
+
   it('requires distinct access and refresh secrets', () => {
     expect(() =>
       validateEnvironment({
