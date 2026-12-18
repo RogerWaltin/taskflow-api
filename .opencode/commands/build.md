@@ -1,14 +1,17 @@
 ---
-description: Create a local TaskFlow branch and implement instructions (uncommitted)
+description: Branch from main, implement instructions, then commit and push the feature branch
 agent: build
 ---
 
-# /build — Stage 1 of 4: branch + implement
+# /build — Stage 1 of 4: branch + implement + commit + push
 
 You are in Stage 1 of the user's workflow:
-`/build` → `/test` → `/audit` → `/commit`. This command is **branch and
-implement only**. Testing belongs to `/test`, review to `/audit`, and
-commit/push/PR/merge to `/commit`. Do not do their jobs here.
+`/build` → `/test` → `/audit` → `/commit`. This command **branches from
+`main`, implements the prompt, commits the work, and pushes the feature
+branch to the remote**. The code is on the remote branch when you finish,
+but no pull request exists yet. Testing belongs to `/test`, review to
+`/audit`, and PR/CI-wait/merge/cleanup to `/commit`. Do not do their
+jobs here.
 
 ## Before editing
 
@@ -32,7 +35,7 @@ commit/push/PR/merge to `/commit`. Do not do their jobs here.
      short question before branching or editing. Do not guess a
      checkpoint number.
 
-## Create the branch (local only)
+## Create the branch (pushed to the remote at the end of /build)
 
 If you are on `main` with a clean tree:
 
@@ -69,29 +72,63 @@ If you are already on the correct feature branch, continue there.
   `PROGRESS.md`, record the work as *implemented* only — never tested,
   demonstrated, or signed off (that evidence comes later).
 
+## Commit and push (the end of /build)
+
+Once implementation is complete — and only then:
+
+1. Stage the intended files **explicitly by path** (`git add <paths>`) —
+   never `git add .` / `-A` blindly. Nothing unrelated (`.env`, secrets,
+   generated junk, stray files) may be staged; if such files are present
+   in the tree, stop and report them before committing.
+2. Review `git diff --cached` once before committing; confirm nothing
+   unintended is staged.
+3. Create **one commit** with a conventional subject matching repo
+   history, e.g. `feat(auth): add refresh token rotation` or
+   `fix(tasks): reject empty patch`. Derive type/scope and wording from
+   the prompt and the actual diff.
+4. Push the branch to the remote: `git push -u origin <branch>`.
+   - Resuming an interrupted attempt whose branch was already pushed:
+     push normally (no `-u` needed) — fast-forward only.
+   - If the push is rejected (non-fast-forward, protected branch, auth),
+     STOP and report the exact error and the local commit SHA. **Never
+     force-push.**
+5. Do not open a pull request and do not merge. That is `/commit`.
+
+Committing before `/test` is intentional in this workflow: the branch
+exists on the remote early, and any fixes made by later stages
+(`/test` repairs, approved `/audit` fixes) are synced by `/commit` as
+follow-up commits before the PR is opened.
+
 ## Hard boundaries for /build
 
-- **Do NOT commit.** Do not `git add`, commit, push, open a PR, or merge.
-  Leave every change uncommitted in the working tree so the user can
-  review it in their editor's Source Control / uncommitted-changes view.
+- **Commit and push the feature branch** as described above. Never
+  commit directly to `main`, never force-push, and never open a PR or
+  merge — PR/merge/cleanup belong to `/commit`.
 - Do **NOT** run the full check suite (`/test` is the next stage). Fix
   only an immediate, obvious breakage you notice while writing code;
-  do not present the work as tested.
-- Do not create the branch on the remote — local branch only.
+  do not present the work as tested just because it is committed and
+  pushed.
+- The commit contains only this prompt's work. If `docs/PROGRESS.md` is
+  updated, record the work as *implemented* only — never tested,
+  demonstrated, or signed off (that evidence comes later).
 
 ## Final report
 
 Summarize exactly:
 
-- Branch created (or reused) and the branch it was based on.
+- Branch created (or reused), the branch it was based on, the commit
+  subject + short SHA, and confirmation that the branch was pushed to
+  the remote (or the exact push error if it was rejected).
 - Files changed, and what each change does, in plain English.
 - Assumptions / creative liberties taken (or "none").
 - Anything in the prompt left undone, and why.
-- State explicitly: **changes are uncommitted** and **not tested yet**.
-- Next step for the user: review the uncommitted changes, then `/test`.
+- State explicitly: the work is **committed and pushed, but not tested
+  yet** and no pull request exists yet.
+- Next step for the user: review the pushed branch if desired, then
+  `/test`.
 
 Stop after this report. Do not move on to testing, auditing, or
-committing on your own.
+shipping (PR/merge) on your own.
 
 ## Your specific instructions
 

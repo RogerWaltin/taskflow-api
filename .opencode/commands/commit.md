@@ -1,15 +1,23 @@
 ---
-description: Commit, push, PR, merge to main, then clean up local branch
+description: Open PR from the pushed branch, wait for CI, merge to main, then clean up branches
 agent: build
 ---
 
 # /commit — Stage 4 of 4: ship it
 
 You are in Stage 4 of the user's workflow:
-`/build` → `/test` → `/audit` → `/commit`. Invoking this command is
-the user's explicit instruction to ship the current branch: commit →
-push → pull request → merge into `main` → delete the remote branch →
-switch to `main` locally → pull → delete the local branch.
+`/build` → `/test` → `/audit` → `/commit`. `/build` already committed
+and pushed the feature branch. Invoking this command is the user's
+explicit instruction to finish shipping it: pull request → wait for CI
+→ merge into `main` → delete the remote branch → switch to `main`
+locally → pull → delete the local branch.
+
+The one exception: fixes made during `/test` or approved after
+`/audit` may exist as uncommitted changes, or as local commits not yet
+pushed. The "Sync the branch" step below commits and pushes **only
+those follow-up changes** — if the branch is already clean and fully
+pushed, skip it entirely (never create an empty commit just to have
+one).
 
 This overrides the usual "do not commit/push/PR unless asked" rule in
 `AGENTS.md` §7 — for this command, the user *has* asked. It does not
@@ -20,20 +28,24 @@ override any safety gate below.
 Use `gh` if it is on PATH. Otherwise use the full path
 `"$env:ProgramFiles\GitHub CLI\gh.exe"` (PowerShell). If neither
 works, or `gh auth status` shows no logged-in account, STOP before
-pushing and report the exact blocker. Never ask the user to paste a
-GitHub token into the chat.
+creating the pull request and report the exact blocker. Never ask the
+user to paste a GitHub token into the chat.
 
 ## Preconditions — stop if any fail
 
 1. You must be on a feature branch, **not** `main`. If you are on
    `main`, stop and report — never commit directly to `main`.
-2. `git status` / `git diff --stat`: every change must belong to this
-   checkpoint's work. If unrelated or stray files are present (above
-   all `.env`, secrets, or generated junk), stop and list them for the
+2. `git status` / `git diff --stat` (plus `git log origin/main..<branch>`
+   and the local-vs-remote position after `git fetch origin`): the
+   pushed commits must belong to this checkpoint's work. Any
+   *uncommitted* changes are expected only as `/test` repairs or
+   approved `/audit` fixes for this checkpoint — the sync step below
+   handles them. If unrelated or stray files are present (above all
+   `.env`, secrets, or generated junk), stop and list them for the
    user instead of sweeping them in.
 3. Identify the branch name; you will need it for every step below.
 
-## Gate: re-run the checks before committing
+## Gate: re-run the checks before opening the PR
 
 Run the same checks as `/test` (mirroring `.github/workflows/ci.yml`):
 `npm run format:check`, `npm run lint`, `npm run type-check`,
@@ -41,35 +53,49 @@ Run the same checks as `/test` (mirroring `.github/workflows/ci.yml`):
 `npm run test:e2e -- --no-file-parallelism` (with a local
 `DATABASE_TEST_URL` test database if available, as in `/test`).
 
-- Minor check failures (format/lint/type): fix minimally, re-run, and
-  continue — same rules as `/test` (never weaken checks).
+- Minor check failures (format/lint/type): fix minimally and re-run —
+  same rules as `/test` (never weaken checks). These fixes become
+  uncommitted changes that the sync step below commits and pushes
+  before the PR.
 - Functional failures, failing tests, or anything needing a user
-  decision: STOP. Do not commit. Report exactly what failed; the user
-  can fix via `/test` or `/build` and run `/commit` again.
+  decision: STOP. Do not open a PR. Report exactly what failed; the
+  user can fix via `/test` or `/build` and run `/commit` again.
 - Skipped-because-no-database suites: state that plainly in the PR
-  body. Hosted CI on the PR is the backstop, and step 6 below waits
-  for it before merging.
+  body. Hosted CI on the PR is the backstop, and the CI wait below
+  runs before merging.
 
-## Commit
+## Sync the branch (only if there is anything to sync)
 
-1. Stage the intended files **explicitly by path** (`git add <paths>`)
-   — never `git add .` / `-A` blindly.
-2. Review `git diff --cached` once before committing; confirm nothing
-   unintended (secrets, `.env`, unrelated edits) is staged.
-3. One commit, conventional subject matching repo history, e.g.
-   `feat(auth): add refresh token rotation` or
-   `fix(tasks): reject empty patch`. Derive type/scope from the diff.
-4. If `docs/PROGRESS.md` changes are part of this work, they were
-   updated truthfully in earlier stages (implemented/tested as
-   evidenced — never signed-off/viva-passed by you). Commit it with
-   the rest; do not edit it here to claim more than the evidence shows.
+After `git fetch origin`, compare the local feature branch with its
+remote counterpart (`git status -sb`, `git rev-list --left-right --count
+origin/<branch>...HEAD`):
 
-## Push
+- **Clean tree and nothing ahead/behind** — the branch `/build` pushed
+  is current. Skip this whole step. Do not create an empty commit.
+- **Uncommitted changes exist** (expected: `/test` repairs, approved
+  `/audit` fixes, or minor gate fixes above). First re-check that every
+  changed file belongs to this checkpoint, then:
+  1. Stage the intended files **explicitly by path**
+     (`git add <paths>`) — never `git add .` / `-A` blindly.
+  2. Review `git diff --cached` once; confirm nothing unintended
+     (secrets, `.env`, unrelated edits) is staged.
+  3. Create **one follow-up commit** with a conventional subject
+     derived from the fix (e.g. `fix(auth): reject stale-token task
+     creation`), matching repo history. If `docs/PROGRESS.md` changes
+     are part of this work, they were updated truthfully in earlier
+     stages (implemented/tested as evidenced — never
+     signed-off/viva-passed by you); include them in this commit and
+     do not edit it here to claim more than the evidence shows.
+- **Local commits ahead of the remote** (e.g. `/build` was interrupted
+  before its push, or fixes were committed manually): push them.
+- **Behind or diverged from the remote:** STOP and report the exact
+  state. Never force-push, never reset/rebase away the discrepancy.
 
-`git push -u origin <branch>`
-
-If the push is rejected (non-fast-forward, protected branch, auth),
-STOP and report the exact error. Never force-push.
+Push when (and only when) new commits were created above or local
+commits are ahead: `git push origin <branch>` (add `-u` only if the
+branch has no upstream yet). If the push is rejected
+(non-fast-forward, protected branch, auth), STOP and report the exact
+error.
 
 ## Pull request
 
@@ -78,7 +104,12 @@ STOP and report the exact error. Never force-push.
    exists, update/reuse it — never open a duplicate.
 2. Otherwise create it:
 
-   `gh pr create --base main --head <branch> --title "<same conventional subject>" --body-file <tempfile>`
+   `gh pr create --base main --head <branch> --title "<conventional subject>" --body-file <tempfile>`
+
+   Derive the title from the branch's commit subject(s)
+   (`git log origin/main..<branch> --pretty=%s` — normally the single
+   `/build` commit; if follow-up fix commits were synced above, keep
+   the original checkpoint subject as the PR title).
 
    Write the body to a temp file **outside the repo** (so it is never
    committed) and fill **every section** of
@@ -87,7 +118,9 @@ STOP and report the exact error. Never force-push.
    - **What changed?** — files/areas changed, plain English.
    - **Why?** — the problem/requirement driving this work.
    - **How was it verified?** — the exact commands run in the gate
-     above and their actual results (counts, skips, hosted-CI pending).
+     above (and the earlier `/test` stage, if its results are the
+     latest full run) with actual results (counts, skips, hosted-CI
+     pending).
    - **Trade-off considered** — the real alternative considered during
      `/build`/`/audit` and why it was rejected. If none was formally
      considered, say so honestly (e.g. "No separate alternative was
@@ -135,7 +168,8 @@ STOP and report the exact error. Never force-push.
 
 ## Final report
 
-- Branch name, commit subject + short SHA.
+- Branch name, the `/build` commit subject + short SHA, and any
+  follow-up sync commit subject + SHA (or "none needed").
 - PR number and URL, merge-commit SHA, CI result.
 - Confirmation of each cleanup step (remote branch deleted, on `main`,
   pulled latest, local branch deleted).
