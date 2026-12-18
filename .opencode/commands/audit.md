@@ -3,10 +3,11 @@ description: Audit latest TaskFlow work — review + manual endpoint tests (repo
 agent: build
 ---
 
-# /audit — Stage 3 of 4: independent review, report only
+# /audit — Stage 2 of 2: independent review, report only
 
-You are in Stage 3 of the user's workflow:
-`/build` → `/test` → `/audit` → `/commit`. Your job is to hunt for
+You are in Stage 2 of the user's workflow:
+`/build` → `/audit`. (`/build` already ran the CI checks and fixed
+any failures before pushing.) Your job is to hunt for
 bugs, oversights, and curriculum violations in the latest work, and
 **report** them ranked by severity. The user reads the report and
 decides which findings get fixed. **You fix nothing.**
@@ -122,8 +123,8 @@ Keep three buckets strictly separate:
 
 Finish with:
 
-- A short overall verdict: is this safe to `/commit` as-is, safe after
-  fixing Critical/Important items, or not safe — and why.
+- A short overall verdict: is this safe to ship/merge as-is, safe
+  after fixing Critical/Important items, or not safe — and why.
 - A decision checklist for the user: each Critical/Important finding
   numbered, so they can reply e.g. "fix 1 and 3, ignore 2".
 - Explicitly state that nothing was modified.
