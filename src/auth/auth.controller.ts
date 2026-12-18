@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Post,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -64,6 +65,7 @@ export class AuthController {
   }
 
   @Public()
+  @SkipThrottle()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke the refresh-token family' })
@@ -72,6 +74,7 @@ export class AuthController {
     await this.authService.logout(input);
   }
 
+  @SkipThrottle()
   @Get('me')
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)

@@ -69,6 +69,16 @@ class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   JWT_AUDIENCE = 'taskflow-api';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  AUTH_RATE_LIMIT_MAX = 10;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  AUTH_RATE_LIMIT_WINDOW_SECONDS = 60;
 }
 
 function isPostgresConnectionUrl(value: string): boolean {

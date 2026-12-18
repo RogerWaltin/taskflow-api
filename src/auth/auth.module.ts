@@ -10,6 +10,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
 
 @Module({
+  exports: [PasswordHasher],
   controllers: [AuthController],
   providers: [
     AuthService,

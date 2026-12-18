@@ -10,6 +10,8 @@ import { ProjectsRepository } from '../src/projects/repositories/projects.reposi
 import { InMemoryProjectsRepository } from '../src/projects/repositories/projects.repository.memory.js';
 import { TasksRepository } from '../src/tasks/Repositories/tasks.repository.js';
 import { InMemoryTasksRepository } from '../src/tasks/Repositories/tasks.repository.memory.js';
+import { UsersRepository } from '../src/users/repositories/users.repository.js';
+import { InMemoryUsersRepository } from '../src/users/repositories/users.repository.memory.js';
 import { InMemoryUnitOfWork } from './support/in-memory-unit-of-work.js';
 import { testDataSource } from './test-data-source.js';
 
@@ -51,7 +53,8 @@ export function createTestModuleBuilder() {
   // UnitOfWorkModule, where the feature repository providers are not visible.
   const projects = new InMemoryProjectsRepository();
   const tasks = new InMemoryTasksRepository(projects);
-  const unitOfWork = new InMemoryUnitOfWork(projects, tasks);
+  const users = new InMemoryUsersRepository();
+  const unitOfWork = new InMemoryUnitOfWork(projects, tasks, users);
 
   return Test.createTestingModule({
     imports: [AppModule],
@@ -62,6 +65,8 @@ export function createTestModuleBuilder() {
     .useValue(projects)
     .overrideProvider(TasksRepository)
     .useValue(tasks)
+    .overrideProvider(UsersRepository)
+    .useValue(users)
     .overrideProvider(UnitOfWork)
     .useValue(unitOfWork);
 }
