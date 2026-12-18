@@ -16,7 +16,7 @@ The curriculum permits a Passport/JWT integration or a hand-written authenticati
 - Verify the HMAC signature with `timingSafeEqual`.
 - Validate issuer, audience, issued-at, expiry, and the required identity/role claims.
 - Register `JwtAuthGuard` globally with `APP_GUARD`: routes are protected by default.
-- Mark only registration and login public with `@Public()`; use `Reflector.getAllAndOverride` so handler metadata takes precedence over controller metadata.
+- Mark only registration, login, refresh, and logout public with `@Public()` (refresh/logout were added in Checkpoint 4); use `Reflector.getAllAndOverride` so handler metadata takes precedence over controller metadata.
 - Attach the verified claims to `request.user`; `@CurrentUser()` exposes that identity to handlers.
 - `GET /auth/me` reloads the active user from the database using both subject and organization claims, then explicitly maps a safe profile response.
 
@@ -25,6 +25,7 @@ The curriculum permits a Passport/JWT integration or a hand-written authenticati
 - No JWT/Passport runtime dependency or lockfile change is required.
 - The application owns JWT parsing and verification; the verifier therefore has focused tests for malformed tokens, signature, algorithm, issuer, audience, and expiry.
 - The global guard validates signed claims but does not query the database on every request. A role change or account deactivation can therefore take effect on other protected routes only after the short-lived access token expires (default 15 minutes). The `/auth/me` endpoint separately confirms that the account remains active.
+- Refresh-token renewal (Checkpoint 4) re-reads the user from the database and requires `isActive: true` before issuing a new pair, so a deactivated account cannot extend its session beyond the current access token's lifetime; the new access token also carries the user's current role.
 - Checkpoint 5 will add role and ownership authorization; this checkpoint only establishes authentication.
 - Existing project/task endpoints still use their temporary `X-Org-Id` tenant context until the later identity/authorization migration. The header is not read by the JWT guard and is not used by `/auth/me`.
 
