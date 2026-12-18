@@ -1,0 +1,97 @@
+@baseUrl = http://localhost:3000
+@adminToken = paste-admin-access-token-here
+@memberToken = paste-member-access-token-here
+@managerToken = paste-manager-access-token-here
+@secondAdminToken = paste-second-admin-access-token-here
+@createdUserId = paste-created-user-id-here
+@soleAdminId = paste-sole-admin-user-id-here
+
+### Create a user as ADMIN (201)
+POST {{baseUrl}}/api/v1/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "email": "member@example.com",
+  "name": "Example Member",
+  "role": "MEMBER",
+  "password": "a-long-secure-passphrase"
+}
+
+### Create a user as MEMBER (403)
+POST {{baseUrl}}/api/v1/users
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "email": "blocked@example.com",
+  "name": "Blocked Member",
+  "role": "MEMBER",
+  "password": "a-long-secure-passphrase"
+}
+
+### List users as MEMBER (200, own organization only)
+GET {{baseUrl}}/api/v1/users?page=1&limit=20
+Authorization: Bearer {{memberToken}}
+
+### Get one user (200)
+GET {{baseUrl}}/api/v1/users/{{createdUserId}}
+Authorization: Bearer {{managerToken}}
+
+### Change a user's role as ADMIN (200)
+PATCH {{baseUrl}}/api/v1/users/{{createdUserId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "role": "MANAGER"
+}
+
+### Change a user's role as MEMBER (403)
+PATCH {{baseUrl}}/api/v1/users/{{createdUserId}}/role
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "role": "ADMIN"
+}
+
+### Demote the last active ADMIN (409)
+PATCH {{baseUrl}}/api/v1/users/{{soleAdminId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "role": "MEMBER"
+}
+
+### Demote one ADMIN when a second ADMIN exists (200)
+PATCH {{baseUrl}}/api/v1/users/{{soleAdminId}}/role
+Authorization: Bearer {{secondAdminToken}}
+Content-Type: application/json
+
+{
+  "role": "MANAGER"
+}
+
+### Rate-limit drill: repeat the login request below 11 times within one
+### minute; the 11th returns 429 with a Retry-After header (defaults:
+### AUTH_RATE_LIMIT_MAX=10, AUTH_RATE_LIMIT_WINDOW_SECONDS=60).
+### Login (200)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "roger@example.com",
+  "password": "a-long-secure-passphrase"
+}
+
+### Rate limiting also applies to register and refresh (same IP limits,
+### counted per endpoint).
+### Refresh (200)
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "paste-refresh-token-here"
+}

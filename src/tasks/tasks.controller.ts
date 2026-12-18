@@ -26,6 +26,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -54,6 +55,7 @@ import {
 } from './tasks.types.js';
 
 @ApiTags('Tasks')
+@SkipThrottle()
 @Controller()
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}

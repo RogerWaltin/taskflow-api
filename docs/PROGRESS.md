@@ -9,10 +9,10 @@ Last reviewed: 2026-12-15
 ## Current position
 
 - **Current phase:** Phase 4 — Authentication and authorization.
-- **Current working unit:** Checkpoint 5 — role-based access control and resource ownership.
-- **Current status:** Checkpoints 1–4 are merged into `main`. The learner reports that Checkpoint 4 was verified locally, including its refresh-token implementation. Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off. Checkpoint 5 is implemented and tested on `phase4/checkpoint-5-rbac-ownership`; audit findings were repaired and the branch is ready for commit review.
-- **Current focus:** Review the repaired checkpoint diff before `/commit`.
-- **Next action:** `/commit` after the learner reviews the uncommitted changes.
+- **Current working unit:** Checkpoint 6 — user management, last-admin protection, rate limiting, lifecycle probe.
+- **Current status:** Checkpoints 1–5 are merged into `main` (Checkpoint 5 merged via PR #17, merge commit `db3f2f9`; the earlier "awaiting review" wording for Checkpoint 5 below is superseded by that merge). Checkpoint 6 is implemented on `phase4/checkpoint-6-user-management-rate-limiting` (build stage: committed and pushed, formal `/test` verification still outstanding). Phase 3 remains not formally signed off; moving to Phase 4 was an explicit learner decision, not a Phase 3 sign-off.
+- **Current focus:** Run `/test` for Checkpoint 6, then `/audit` and `/commit`.
+- **Next action:** `/test`.
 
 ## Status definitions
 
@@ -725,3 +725,32 @@ Implemented on `phase4/checkpoint-5-rbac-ownership` (build stage only). Role-bas
 ### Next action
 
 Review the repaired uncommitted changes, then proceed to `/commit`. Do not treat this as Phase 4 sign-off.
+
+> Reconciliation (2026-12-18): Checkpoint 5 was in fact merged into `main` via PR #17 (merge commit `db3f2f9`). The "ready for commit review" wording above predates that merge and is kept as history.
+
+## Checkpoint — Phase 4 checkpoint 6: user management, last-admin protection, rate limiting, lifecycle
+
+### Scope
+
+Implemented on `phase4/checkpoint-6-user-management-rate-limiting` (build stage). Tenant-scoped user management, transaction-safe last-admin protection, IP rate limiting on register/login/refresh, and the temporary lifecycle probe with evidence capture and removal. Phase 5 observability and Phase 6 Redis limiting are out of scope.
+
+### Implemented
+
+- Added `src/users/` feature (controller, service, mapper, DTOs, types) with a `UsersRepository` abstraction bound to PostgreSQL in production (`PostgresUsersRepository`) and in-memory for fast tests (`InMemoryUsersRepository`), following the Projects/Tasks pattern; extended `UnitOfWork` transaction repositories with `users`.
+- Endpoints: `POST /users` (ADMIN, 201), `GET /users` and `GET /users/:userId` (any role, tenant-scoped, paginated list), `PATCH /users/:userId/role` (ADMIN, 200) — the four Users endpoints of curriculum Appendix A. Safe explicit response DTOs; email normalized; password hashed with the existing Argon2id `PasswordHasher` (now exported from `AuthModule`); duplicate email → 409.
+- Last-admin rule in `UsersService.changeRole` inside `UnitOfWork.run`: pessimistic organization-row lock, tenant-scoped target load (404), active-admin count in the same transaction, 409 when demoting the last active ADMIN. Inactive ADMINs do not count.
+- `POST /organizations` confirmed absent from the repository (nothing to remove); an e2e test asserts 404.
+- Rate limiting with `@nestjs/throttler` v6: `AUTH_RATE_LIMIT_MAX` (default 10) and `AUTH_RATE_LIMIT_WINDOW_SECONDS` (default 60) validated in `src/config/env.validation.ts` and added to `.env.example`; `ThrottlerGuard` registered as `APP_GUARD` after `JwtAuthGuard`/`RolesGuard`; only register/login/refresh are throttled (`@SkipThrottle()` everywhere else); 429 carries `Retry-After`. In-memory per-process storage (Phase 6 moves to Redis). No proxy trust configured, so `req.ip` cannot be spoofed via `X-Forwarded-For`.
+- Lifecycle probe was implemented temporarily, run, and removed; actual captured output is preserved in `docs/evidence/phase4-lifecycle-probe.md` and matched curriculum §4.2.
+- Added `docs/phase4-checkpoint-6.md`, `docs/http/phase4-users.http`, and tests: users service/mapper specs, `test/phase4-users.e2e-spec.ts`, `test/phase4-rate-limit.e2e-spec.ts`, and opt-in `test/last-admin.integration.spec.ts`.
+
+### Verification status
+
+- **Implemented only** (build stage). Focused checks run while fixing breakage: `npm run type-check` passed; users unit specs 15 passed; users + rate-limit e2e passed; the probe run's e2e config executed 9 files / 40 tests passed. The formal `/test` stage (full format/lint/unit/e2e/build, PostgreSQL integration run) has not yet been performed for this checkpoint, so nothing here is marked tested or demonstrated.
+- AC4.7 (last-admin) and AC4.9 (11th login → 429) are implemented but not demonstrated until `/test` runs the full suite and the opt-in PostgreSQL concurrency spec. AC4.8 (lifecycle evidence attached, probe removed) has evidence on file.
+- Phase 4 is not complete or signed off. Checkpoint 7 remains.
+- Phase 3 remains not formally signed off.
+
+### Next action
+
+Run `/test` on `phase4/checkpoint-6-user-management-rate-limiting`, including the opt-in PostgreSQL last-admin concurrency spec against the test database.

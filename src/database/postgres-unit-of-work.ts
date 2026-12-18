@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 
 import { PostgresProjectsRepository } from '../projects/repositories/projects.repository.postgres.js';
 import { PostgresTasksRepository } from '../tasks/Repositories/tasks.repository.postgres.js';
+import { PostgresUsersRepository } from '../users/repositories/users.repository.postgres.js';
 import { UnitOfWork } from './unit-of-work.js';
 import type { TransactionRepositories } from './unit-of-work.js';
 
@@ -23,6 +24,7 @@ export class PostgresUnitOfWork extends UnitOfWork {
       work({
         projects: new PostgresProjectsRepository(manager),
         tasks: new PostgresTasksRepository(manager),
+        users: new PostgresUsersRepository(manager),
       }),
     );
   }
