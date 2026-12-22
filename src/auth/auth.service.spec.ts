@@ -1,4 +1,8 @@
-import { ConflictException } from '@nestjs/common';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,6 +105,8 @@ describe('AuthService.register', () => {
       passwordHasher as unknown as PasswordHasher,
       accessTokenService as unknown as AccessTokenService,
       refreshTokenService as unknown as RefreshTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -138,7 +144,7 @@ describe('AuthService.register', () => {
     expect(result.organization.slug).toMatch(/^acme-corporation-/);
   });
 
-  it('maps the database email unique constraint violation to HTTP 409', async () => {
+  it('propagates the email unique violation to the global filter (C5.5)', async () => {
     const driverError = Object.assign(new Error('duplicate key'), {
       code: '23505',
       constraint: 'users_email_uq',
@@ -150,9 +156,7 @@ describe('AuthService.register', () => {
     );
     transaction.mockRejectedValue(queryFailedError);
 
-    await expect(service.register(input)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(service.register(input)).rejects.toBe(queryFailedError);
   });
 
   it('rejects an existing email before creating an organization', async () => {

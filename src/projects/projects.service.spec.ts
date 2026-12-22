@@ -1,8 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundAppException } from '../common/errors/app.exception.js';
 import { ProjectsService } from './projects.service.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import type { Project } from './projects.types.js';
 
 describe('ProjectsService', () => {
@@ -55,6 +60,8 @@ describe('ProjectsService', () => {
     service = new ProjectsService(
       projectsRepository as unknown as ProjectsRepository,
       unitOfWork as unknown as UnitOfWork,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -146,10 +153,10 @@ describe('ProjectsService', () => {
     expect(result).not.toHaveProperty('organizationId');
   });
 
-  it('throws NotFoundException when a project cannot be found', async () => {
+  it('throws NotFoundAppException when a project cannot be found', async () => {
     projectsRepository.findById.mockResolvedValue(null);
     await expect(service.fetchOne(orgId, projectId)).rejects.toBeInstanceOf(
-      NotFoundException,
+      NotFoundAppException,
     );
   });
 
@@ -173,11 +180,11 @@ describe('ProjectsService', () => {
     expect(result).not.toHaveProperty('nextTaskNumber');
   });
 
-  it('throws NotFoundException when updating a missing project', async () => {
+  it('throws NotFoundAppException when updating a missing project', async () => {
     projectsRepository.update.mockResolvedValue(null);
     await expect(
       service.updateProject(orgId, projectId, { name: 'Renamed' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   it('deletes project tasks before deleting the project inside a transaction', async () => {
@@ -204,7 +211,7 @@ describe('ProjectsService', () => {
     transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
       service.deleteProject(orgId, projectId),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(transactionTasks.deleteByProject).not.toHaveBeenCalled();
     expect(transactionProjects.delete).not.toHaveBeenCalled();
   });
@@ -215,6 +222,6 @@ describe('ProjectsService', () => {
     transactionProjects.delete.mockResolvedValue(false);
     await expect(
       service.deleteProject(orgId, projectId),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 });

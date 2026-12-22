@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictAppException,
+  LastAdminException,
+  NotFoundAppException,
+} from '../common/errors/app.exception.js';
 import { QueryFailedError } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -85,12 +89,12 @@ describe('UsersService.createUser', () => {
         role: UserRole.MEMBER,
         password: 'a-long-secure-passphrase',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ConflictAppException);
 
     expect(repository.create).not.toHaveBeenCalled();
   });
 
-  it('maps the unique-constraint race to 409', async () => {
+  it('propagates the unique-constraint race to the global filter (C5.5)', async () => {
     const driverError = Object.assign(new Error('duplicate key'), {
       code: '23505',
       constraint: 'users_email_uq',
@@ -106,7 +110,7 @@ describe('UsersService.createUser', () => {
         role: UserRole.MEMBER,
         password: 'a-long-secure-passphrase',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(QueryFailedError);
   });
 
   it('propagates unexpected database failures', async () => {
@@ -180,7 +184,7 @@ describe('UsersService.changeRole', () => {
 
     await expect(
       service.changeRole(orgId, target.id, UserRole.MEMBER),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(LastAdminException);
 
     expect(repository.updateRole).not.toHaveBeenCalled();
   });
@@ -209,7 +213,7 @@ describe('UsersService.changeRole', () => {
 
     await expect(
       service.changeRole(orgId, target.id, UserRole.MEMBER),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(LastAdminException);
 
     expect(repository.updateRole).not.toHaveBeenCalled();
   });
@@ -239,7 +243,7 @@ describe('UsersService.changeRole', () => {
 
     await expect(
       service.changeRole(orgId, 'missing-user-id', UserRole.MANAGER),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
 
     expect(repository.updateRole).not.toHaveBeenCalled();
   });
@@ -249,7 +253,7 @@ describe('UsersService.changeRole', () => {
 
     await expect(
       service.changeRole(orgId, 'some-user', UserRole.MEMBER),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   it('propagates database failures from inside the transaction', async () => {

@@ -1,0 +1,210 @@
+# Phase 5 — Observability and Error Handling (AC5.4)
+# Every catalog row and §5.3 edge case has a request below.
+# Run against a development server: npm run start:dev
+# Most requests need a bearer token; register first, then copy the ids/tokens.
+
+@baseUrl = http://localhost:3000/api/v1
+@requestId = phase5-trace-0001
+
+### Register a fresh organization (save organizationId, user.id, accessToken)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+X-Request-Id: {{requestId}}
+
+{
+  "organizationName": "Phase Five Org",
+  "name": "Phase Five Admin",
+  "email": "phase5-admin@example.com",
+  "password": "a-long-secure-passphrase"
+}
+
+# Expected: 201. Note organization.id (call it ORG_ID), user.id (ADMIN_ID),
+# and accessToken (ADMIN_TOKEN) from the response.
+
+### AC5.1 correlation: create a project with a fixed request id
+POST {{baseUrl}}/projects
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+X-Request-Id: {{requestId}}
+
+{ "key": "TF", "name": "TaskFlow Launch" }
+
+# Expected: 201, X-Request-Id echoed, Server-Timing present.
+# Log lines for this request share reqId phase5-trace-0001 (completion +
+# the "project created" service event).
+
+### AC5.1 correlation: create a task, then trigger an error with the same id
+POST {{baseUrl}}/projects/PROJECT_ID/tasks
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+X-Request-Id: {{requestId}}
+
+{ "title": "Set up CI", "priority": "HIGH" }
+
+### Same request id, now an error (invalid transition TODO -> DONE)
+PATCH {{baseUrl}}/tasks/TASK_ID
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+X-Request-Id: {{requestId}}
+
+{ "status": "DONE" }
+
+# Expected: 422 INVALID_STATUS_TRANSITION. Grep of the server logs for
+# phase5-trace-0001 shows the completion log, the service event, and the
+# error response log. Header, error.requestId, and log reqId all agree.
+
+### 400 VALIDATION_FAILED with per-field details
+POST {{baseUrl}}/projects
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "key": "T", "name": "Key too short" }
+
+# Expected: 400, error.code VALIDATION_FAILED, details[0].field = "key".
+
+### 400 VALIDATION_FAILED, nested bulk path (dotted field)
+POST {{baseUrl}}/projects/PROJECT_ID/tasks/bulk
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "tasks": [{ "title": "Fine" }, { "title": "" }] }
+
+# Expected: 400, details include field "tasks.1.title", nothing persisted.
+
+### 400 MALFORMED_JSON
+POST {{baseUrl}}/projects
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{"key":
+
+### 401 UNAUTHENTICATED (no token) — check WWW-Authenticate + X-Request-Id
+GET {{baseUrl}}/projects
+X-Request-Id: {{requestId}}
+
+### 401 UNAUTHENTICATED (bad login, generic message)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "phase5-admin@example.com", "password": "wrong-password-value" }
+
+# Expected: 401 UNAUTHENTICATED "Invalid credentials".
+# AC5.2: grep the logs during this request — "wrong-password-value" must
+# never appear (redaction + never-log-secrets).
+
+### 403 FORBIDDEN (MEMBER token creating a project)
+# Register a MEMBER user first (ADMIN_TOKEN), log in as them, then:
+POST {{baseUrl}}/projects
+Authorization: Bearer MEMBER_TOKEN
+Content-Type: application/json
+
+{ "key": "NOPE", "name": "Members cannot create projects" }
+
+### 404 NOT_FOUND (unknown project, and cross-tenant is also 404)
+GET {{baseUrl}}/projects/99999999-9999-4999-8999-999999999999
+Authorization: Bearer ADMIN_TOKEN
+
+### 404 NOT_FOUND (unknown route)
+GET {{baseUrl}}/no-such-route
+Authorization: Bearer ADMIN_TOKEN
+
+### 409 CONFLICT (duplicate project key in the same organization, needs PostgreSQL)
+POST {{baseUrl}}/projects
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "key": "TF", "name": "Duplicate key" }
+
+# Expected: 409 CONFLICT, details[0].field = "key", no constraint name or
+# tenant column anywhere in the body (AC5.5).
+
+### 409 PROJECT_ARCHIVED (archive, then try to create a task)
+PATCH {{baseUrl}}/projects/PROJECT_ID
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "status": "ARCHIVED" }
+
+###
+POST {{baseUrl}}/projects/PROJECT_ID/tasks
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "title": "Too late" }
+
+### 409 LAST_ADMIN (the only admin cannot be demoted)
+PATCH {{baseUrl}}/users/ADMIN_ID/role
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "role": "MEMBER" }
+
+### 413 PAYLOAD_TOO_LARGE
+# A body over 256 KiB. Generate it with:
+#   $body = @{ key='BIG5'; name=('A' * 300000) } | ConvertTo-Json
+#   Invoke-WebRequest -Method Post -Uri http://localhost:3000/api/v1/projects `
+#     -Headers @{ Authorization = 'Bearer ADMIN_TOKEN' } -Body $body -ContentType 'application/json'
+# Expected: 413 PAYLOAD_TOO_LARGE. (Also covered automatically in
+# test/phase5-observability.e2e-spec.ts.)
+
+### 422 INVALID_STATUS_TRANSITION
+# Move a TODO task straight to DONE (see the AC5.1 section above).
+PATCH {{baseUrl}}/tasks/TASK_ID
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "status": "DONE" }
+
+### 422 ASSIGNEE_NOT_IN_ORGANIZATION
+POST {{baseUrl}}/projects/PROJECT_ID/tasks
+Authorization: Bearer ADMIN_TOKEN
+Content-Type: application/json
+
+{ "title": "Unassignable", "assigneeId": "99999999-9999-4999-8999-999999999999" }
+
+### 429 RATE_LIMITED (11th login attempt in a minute; check Retry-After)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "phase5-admin@example.com", "password": "a-long-secure-passphrase" }
+
+# Repeat 11 times quickly. Expected on the 11th: 429 RATE_LIMITED with
+# a Retry-After header and X-Request-Id.
+
+### 500 INTERNAL_ERROR (dev/test only) — message sanitized, stack in logs only
+GET {{baseUrl}}/diagnostics/error
+X-Request-Id: {{requestId}}
+
+# Expected: 500 INTERNAL_ERROR "An unexpected error occurred"; "boom"
+# appears only in the server log, under the same reqId.
+
+### 500 INTERNAL_ERROR (dev/test only, non-Error throw)
+GET {{baseUrl}}/diagnostics/non-error
+
+### Slow request (dev/test only) — Server-Timing + "slow request" warn log
+GET {{baseUrl}}/diagnostics/slow
+
+# Expected: 200 after ~1.2s, Server-Timing header, and a warn log line
+# named "slow request" with handler and durationMs (AC5.6).
+
+### 503 SERVICE_UNAVAILABLE
+# Catalogued but intentionally has no throw site yet: no current code
+# path represents a required dependency being unavailable at request
+# time. The filter's fallback table maps a future HttpServiceUnavailable
+# to this code. See docs/phase5-observability.md.
+
+### Request-id edge cases (section 5.3 table)
+# X-Request-Id: abc            -> too short, replaced with a generated UUID
+# X-Request-Id: ok-id-12345    -> echoed in header, error body, and logs
+# X-Request-Id: <65+ chars>    -> replaced
+# (whitespace/control-character values are likewise replaced; send them
+#  with curl, e.g. curl -H 'X-Request-Id: bad id' ...)
+GET {{baseUrl}}/projects
+Authorization: Bearer ADMIN_TOKEN
+X-Request-Id: ok-id-12345
+
+### Production absence check (C5.10)
+# With NODE_ENV=production, diagnostics routes must not exist:
+#   GET /api/v1/diagnostics/error  -> 404 NOT_FOUND envelope
+#   GET /api/v1/diagnostics/slow   -> 404 NOT_FOUND envelope
+GET {{baseUrl}}/diagnostics/error

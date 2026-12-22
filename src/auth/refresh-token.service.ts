@@ -1,4 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
 import { ConfigService } from '@nestjs/config';
 import {
   createHash,
@@ -115,7 +117,7 @@ export class RefreshTokenService {
 
       return payload as RefreshTokenPayload;
     } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthenticatedException('Invalid or expired refresh token');
     }
   }
 

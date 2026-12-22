@@ -129,8 +129,8 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 | Phase 1 | Not recorded                                                                                                  | Not recorded                                                                                                      | Not recorded                                                       | Temporarily authorized to proceed; formal sign-off pending |
 | Phase 2 | In progress; AC2.7 mapping remains partial                                                                    | Local checks passed 2026-12-01; learner reports hosted CI green after commit 43c1d83 (not independently verified) | Mentor viva waiver reported by learner 2026-12-01; viva not passed | Temporarily authorized to proceed; formal sign-off pending |
 | Phase 3 | In progress; Labs 1–3 and transaction checkpoint implemented and tested, but AC3.1–AC3.9 are not demonstrated | Local checks passed 2026-12-04; hosted CI not recorded                                                            | —                                                                  | —                                                          |
-| Phase 4 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
-| Phase 5 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
+| Phase 4 | AC4.1–AC4.11 demonstrated (see `docs/phase4-final-verification.md`)                                           | Hosted CI run #81 passed (final merge)                                                                            | Deferred to learner's own timing (not passed)                      | Signed off at learner's explicit direction                 |
+| Phase 5 | Implemented and locally tested; criteria evidence in progress on `phase5-observability` (not demonstrated)    | Not yet run on PR                                                                                                 | Not taken                                                          | —                                                          |
 | Phase 6 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
 | Phase 7 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
 
@@ -781,3 +781,85 @@ Implemented on `phase4/checkpoint-7-security-drills` (build stage). Verification
 ### Next action
 
 The learner subsequently reviewed the final evidence and explicitly declared Phase 4 signed off. The mentor viva is deferred to the learner's own timing; this historical checkpoint note is superseded by the current position at the top of this file.
+
+## Phase 5 — Observability and error handling (implemented on `phase5-observability`, not signed off)
+
+Learner direction for this phase: implement the whole phase on a separate
+branch in one pass (with in-between verification runs), then open a PR,
+rather than checkpoint-by-checkpoint pauses. Decisions confirmed before
+implementation: validation failures are all 400 `VALIDATION_FAILED`
+(the Phase 2 nested-error 422 rule is retired); assignee-not-in-org is a
+service check returning 422; request context uses raw
+`AsyncLocalStorage`; RxJS `timeout()` is deliberately not used in
+production interceptors (it does not cancel handler/DB work).
+
+### Implemented
+
+- Structured logging with `nestjs-pino` (`pino`, dev `pino-pretty`):
+  `LoggerModule.forRootAsync`, redaction for authorization/cookie/
+  set-cookie and password/refreshToken/accessToken body fields,
+  level-by-status completion logs (5xx error, 4xx warn), pretty output
+  only when `NODE_ENV=development`, `bufferLogs: true` and
+  `app.useLogger()` in the shared `configureApp`.
+- Request-id middleware (first in `configureApp`): inbound
+  `X-Request-Id` accepted only for `^[A-Za-z0-9._-]{8,64}$`, otherwise a
+  UUID v4 is generated; the id is in AsyncLocalStorage, on the request,
+  and on the response header for every status including 401/404/429/500.
+  `JwtAuthGuard` populates `userId`/`orgId` in the context and binds
+  them to the pino request logger from verified claims only.
+- Error Envelope v2: `AppException` base + catalog subclasses, global
+  filter via `APP_FILTER` (TypeORM/pg `23505`/`23503` and
+  `EntityNotFoundError` mapping, body-parser plain-object mapping,
+  HttpException fallback table, sanitized generic 500, headers-sent
+  guard). All service/guard/pipe throw sites migrated. ValidationPipe
+  details use dotted paths (`tasks.1.title`). The Phase 3/4
+  email-unique service try/catch blocks are deleted (C5.5); the filter
+  owns persistence mapping, with public field names from an internal
+  allowlist (no constraint names or tenant columns leak).
+- `TimingInterceptor` (monotonic clock, `Server-Timing` on success and
+  error, `slow request` warn over `SLOW_REQUEST_THRESHOLD_MS`) and
+  `LoggingInterceptor` (debug start/end, no bodies, no error logging),
+  both via `APP_INTERCEPTOR`.
+- Dev/test-only diagnostics routes (`/api/v1/diagnostics/{error,
+  non-error,slow}`), absent when `NODE_ENV=production`.
+- Env: `LOG_LEVEL` (default `info`) and `SLOW_REQUEST_THRESHOLD_MS`
+  (default `500`) validated fail-fast; `.env.example` updated.
+- Docs: `docs/http/phase5.http` (one request per catalog row/edge
+  case) and `docs/phase5-observability.md` (architecture, envelope,
+  redaction policy, AC5.8 rollout paragraph, verification steps).
+- Existing tests updated for the intentional error-shape change only;
+  assignee fixtures now seed real users. New coverage:
+  `src/common/observability/request-id.middleware.spec.ts`,
+  `src/common/errors/global-exception.filter.spec.ts`,
+  `src/common/interceptors/interceptors.spec.ts`,
+  `test/phase5-observability.e2e-spec.ts`.
+
+### Verification (recorded as run)
+
+- `npm run type-check`, `npm run lint`, `npm run format:check`,
+  `npm run build`: pass.
+- `npm test`: pass (38 files passed, 6 skipped; 315 tests passed,
+  52 skipped).
+- `npm run test:e2e`: pass (12 files passed, 1 skipped; 68 tests
+  passed, 18 skipped).
+- Postgres-gated verification (throwaway local PG 18 cluster on
+  `taskflow`/`taskflow_test`, migrations applied): full serial unit
+  run 44 files / 367 tests pass; full serial E2E run 13 files / 86
+  tests pass (includes `postgres-api.e2e-spec.ts`).
+- Production drill (`NODE_ENV=production`, compiled `dist/main.js`):
+  register -> create project -> create task -> invalid transition,
+  all under one `X-Request-Id` — 5 log lines share the id (service
+  events + completions), all carrying `userId`/`orgId`; duplicate
+  project key returned 409 CONFLICT with `details[0].field = key`
+  (AC5.5 via the filter); `/diagnostics/error` returned the 404
+  envelope in production (C5.10); wrong-password login, correct
+  login, and refresh rotation leaked no sentinel password or token
+  strings into any log line (AC5.2); all 88 stdout log lines parsed
+  as JSON with empty stderr (AC5.3).
+
+### Not done / not claimed
+
+- Phase 5 is **not signed off**: acceptance evidence, green hosted CI
+  on the PR, and the Phase 5 viva (V5.1–V5.10) remain outstanding.
+- `SERVICE_UNAVAILABLE` (503) is catalogued with no throw site (no
+  current path represents a dependency being unavailable).

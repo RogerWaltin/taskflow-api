@@ -1,4 +1,8 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+
+import { NotFoundAppException } from '../common/errors/app.exception.js';
+import { RequestContextService } from '../common/observability/request-context.js';
 
 import { toPaginatedResponse } from '../common/pagination.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
@@ -22,6 +26,9 @@ export class ProjectsService {
     private readonly projectsRepository: ProjectsRepository,
     @Inject(UnitOfWork)
     private readonly unitOfWork: UnitOfWork,
+    private readonly requestContext: RequestContextService,
+    @InjectPinoLogger(ProjectsService.name)
+    private readonly logger: PinoLogger,
   ) {}
 
   async fetchProjects(
@@ -44,7 +51,7 @@ export class ProjectsService {
     const project = await this.projectsRepository.findById(orgId, id);
 
     if (!project) {
-      throw new NotFoundException('Project not found');
+      throw new NotFoundAppException('Project not found');
     }
 
     return toProjectResponse(project);
@@ -59,6 +66,10 @@ export class ProjectsService {
     data: NewProject,
   ): Promise<ProjectResponseDto> {
     const project = await this.projectsRepository.create(orgId, data);
+    this.logger.info(
+      { reqId: this.requestContext.getRequestId(), projectId: project.id },
+      'project created',
+    );
     return toProjectResponse(project);
   }
 
@@ -70,7 +81,7 @@ export class ProjectsService {
     const project = await this.projectsRepository.update(orgId, id, patch);
 
     if (!project) {
-      throw new NotFoundException('Project not found');
+      throw new NotFoundAppException('Project not found');
     }
 
     return toProjectResponse(project);
@@ -83,7 +94,7 @@ export class ProjectsService {
       const project = await projects.findByIdForUpdate(orgId, id);
 
       if (!project) {
-        throw new NotFoundException('Project not found');
+        throw new NotFoundAppException('Project not found');
       }
 
       await tasks.deleteByProject(orgId, id);
@@ -91,7 +102,7 @@ export class ProjectsService {
       const deleted = await projects.delete(orgId, id);
 
       if (!deleted) {
-        throw new NotFoundException('Project not found');
+        throw new NotFoundAppException('Project not found');
       }
 
       return true;

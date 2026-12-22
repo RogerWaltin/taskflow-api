@@ -17,6 +17,16 @@ enum NodeEnv {
   PRODUCTION = 'production',
 }
 
+enum LogLevel {
+  FATAL = 'fatal',
+  ERROR = 'error',
+  WARN = 'warn',
+  INFO = 'info',
+  DEBUG = 'debug',
+  TRACE = 'trace',
+  SILENT = 'silent',
+}
+
 class EnvironmentVariables {
   @IsEnum(NodeEnv)
   NODE_ENV: NodeEnv = NodeEnv.DEVELOPMENT;
@@ -79,6 +89,29 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   AUTH_RATE_LIMIT_WINDOW_SECONDS = 60;
+
+  @IsEnum(LogLevel)
+  LOG_LEVEL: LogLevel = LogLevel.INFO;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  SLOW_REQUEST_THRESHOLD_MS = 500;
+}
+
+/**
+ * Whether dev-only diagnostic routes may exist. This is the one place
+ * outside ConfigService that reads the raw environment, and it lives
+ * under src/config/ so the Phase 2 rule "process.env only in config"
+ * still holds. The value is used when AppModule metadata is built,
+ * which happens before ConfigService exists.
+ */
+export function diagnosticsEnabled(
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
+  return (
+    nodeEnv === 'development' || nodeEnv === 'test' || nodeEnv === undefined
+  );
 }
 
 function isPostgresConnectionUrl(value: string): boolean {

@@ -1,7 +1,14 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext } from '@nestjs/common';
+
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserRole } from '../users/user-role.enum.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { AccessTokenService } from './access-token.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
@@ -38,6 +45,8 @@ describe('JwtAuthGuard', () => {
     guard = new JwtAuthGuard(
       { getAllAndOverride } as never,
       { verify } as unknown as AccessTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -48,7 +57,7 @@ describe('JwtAuthGuard', () => {
   });
 
   it('rejects a missing bearer token with a bearer challenge', () => {
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+    expect(() => guard.canActivate(context)).toThrow(UnauthenticatedException);
     expect(response.setHeader).toHaveBeenCalledWith(
       'WWW-Authenticate',
       'Bearer',
@@ -68,9 +77,9 @@ describe('JwtAuthGuard', () => {
   it('rejects invalid tokens with a bearer challenge', () => {
     request.headers.authorization = 'Bearer invalid-token';
     verify.mockImplementation(() => {
-      throw new UnauthorizedException();
+      throw new UnauthenticatedException('Invalid or expired access token');
     });
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+    expect(() => guard.canActivate(context)).toThrow(UnauthenticatedException);
     expect(response.setHeader).toHaveBeenCalledWith(
       'WWW-Authenticate',
       'Bearer',

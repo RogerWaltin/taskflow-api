@@ -8,8 +8,10 @@ import { PasswordHasher } from './password-hasher.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
+import { RequestContextModule } from '../common/observability/request-context.module.js';
 
 @Module({
+  imports: [RequestContextModule],
   exports: [PasswordHasher],
   controllers: [AuthController],
   providers: [

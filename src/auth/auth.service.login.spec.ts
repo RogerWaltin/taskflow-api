@@ -1,4 +1,9 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -77,6 +82,8 @@ describe('AuthService.login', () => {
         }),
         hash: vi.fn().mockReturnValue('a'.repeat(64)),
       } as unknown as RefreshTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -105,11 +112,9 @@ describe('AuthService.login', () => {
     getOne.mockResolvedValue(null);
 
     await expect(service.login(input)).rejects.toMatchObject({
-      response: {
-        statusCode: 401,
-        message: 'Invalid credentials',
-        error: 'Unauthorized',
-      },
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: 'Invalid credentials',
     });
 
     expect(verifyDummy).toHaveBeenCalledWith(input.password);
@@ -121,11 +126,9 @@ describe('AuthService.login', () => {
     verify.mockResolvedValue(false);
 
     await expect(service.login(input)).rejects.toMatchObject({
-      response: {
-        statusCode: 401,
-        message: 'Invalid credentials',
-        error: 'Unauthorized',
-      },
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: 'Invalid credentials',
     });
     expect(verify).toHaveBeenCalledTimes(1);
     expect(issue).not.toHaveBeenCalled();
@@ -139,7 +142,7 @@ describe('AuthService.login', () => {
     });
 
     await expect(service.login(input)).rejects.toBeInstanceOf(
-      UnauthorizedException,
+      UnauthenticatedException,
     );
 
     expect(verifyDummy).toHaveBeenCalledWith(input.password);

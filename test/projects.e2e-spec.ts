@@ -46,7 +46,7 @@ describe('Projects BUG-03 (e2e)', () => {
       .send({ nextTaskNumber: 50 })
       .expect(400);
 
-    expect(JSON.stringify(rejected.body.message)).toContain('nextTaskNumber');
+    expect(JSON.stringify(rejected.body)).toContain('nextTaskNumber');
 
     const updated = await api()
       .patch(`/api/v1/projects/${created.body.id}`)

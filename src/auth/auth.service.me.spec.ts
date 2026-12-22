@@ -1,4 +1,9 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -37,6 +42,8 @@ describe('AuthService.getCurrentUser', () => {
       {} as PasswordHasher,
       {} as AccessTokenService,
       {} as RefreshTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
 
     await expect(service.getCurrentUser(identity)).resolves.toEqual({
@@ -63,9 +70,11 @@ describe('AuthService.getCurrentUser', () => {
       {} as PasswordHasher,
       {} as AccessTokenService,
       {} as RefreshTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
     await expect(service.getCurrentUser(identity)).rejects.toBeInstanceOf(
-      UnauthorizedException,
+      UnauthenticatedException,
     );
   });
 });

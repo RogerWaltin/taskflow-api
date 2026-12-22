@@ -1,23 +1,38 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { UsersModule } from './users/users.module.js';
 
-import { validateEnvironment } from './config/env.validation.js';
+import { GlobalExceptionFilter } from './common/errors/global-exception.filter.js';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
+import { TimingInterceptor } from './common/interceptors/timing.interceptor.js';
+import { RequestContextModule } from './common/observability/request-context.module.js';
+import { createLoggerParams } from './common/observability/pino.config.js';
+import {
+  diagnosticsEnabled,
+  validateEnvironment,
+} from './config/env.validation.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnvironment,
+    }),
+    LoggerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) =>
+        createLoggerParams(configService),
     }),
     // In-memory, per-process throttling (Checkpoint 6). The window is
     // configured in seconds in the environment but @nestjs/throttler v6
@@ -33,15 +48,31 @@ import { validateEnvironment } from './config/env.validation.js';
         },
       ],
     }),
+    RequestContextModule,
     DatabaseModule,
     AuthModule,
     UsersModule,
     ProjectsModule,
     TasksModule,
+    // Dev/test-only diagnostic routes (C5.10): the module is not even
+    // imported in production, so the routes cannot exist there.
+    ...(diagnosticsEnabled() ? [DiagnosticsModule] : []),
   ],
   controllers: [AppController],
   providers: [
     AppService,
+    {
+      provide: APP_FILTER,
+      useClass: GlobalExceptionFilter,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: LoggingInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TimingInterceptor,
+    },
     {
       // Registered after AuthModule's JwtAuthGuard and RolesGuard, so the
       // required guard order is JwtAuthGuard -> RolesGuard -> ThrottlerGuard.

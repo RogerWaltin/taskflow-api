@@ -1,4 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+
+import { UnauthenticatedException } from '../../common/errors/app.exception.js';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -73,7 +75,7 @@ export class PostgresTasksRepository extends TasksRepository {
       .getRepository(UserEntity)
       .findOneBy({ id: createdById, organizationId: orgId });
     if (!creator || !creator.isActive) {
-      throw new UnauthorizedException('Invalid or expired access token');
+      throw new UnauthenticatedException('Invalid or expired access token');
     }
   }
 

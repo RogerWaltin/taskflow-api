@@ -1,14 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+  ForbiddenAppException,
+  InvalidStatusTransitionException,
+  NotFoundAppException,
+  ProjectArchivedException,
+} from '../common/errors/app.exception.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { TasksService } from './tasks.service.js';
 import { TasksRepository } from './Repositories/tasks.repository.js';
 import { ProjectsService } from '../projects/projects.service.js';
+import { UsersRepository } from '../users/repositories/users.repository.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
 import type { Task, TaskPatch } from './tasks.types.js';
 import type { Project } from '../projects/projects.types.js';
@@ -83,15 +89,19 @@ describe('TasksService', () => {
       findByIdForUpdate: vi.fn(),
       update: vi.fn(),
     };
+    const users = { findById: vi.fn().mockResolvedValue({ id: 'user-1' }) };
     unitOfWork = {
       run: vi.fn((work: (repositories: unknown) => Promise<unknown>) =>
-        work({ projects: transactionProjects, tasks: repo }),
+        work({ projects: transactionProjects, tasks: repo, users }),
       ),
     };
     service = new TasksService(
       repo as unknown as TasksRepository,
       projects as unknown as ProjectsService,
       unitOfWork as unknown as UnitOfWork,
+      users as unknown as UsersRepository,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -189,7 +199,7 @@ describe('TasksService', () => {
         [{ title: 'First' }],
         creatorId,
       ),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(repo.bulkCreate).not.toHaveBeenCalled();
     expect(transactionProjects.update).not.toHaveBeenCalled();
   });
@@ -206,7 +216,7 @@ describe('TasksService', () => {
         [{ title: 'First' }],
         creatorId,
       ),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ProjectArchivedException);
     expect(repo.bulkCreate).not.toHaveBeenCalled();
     expect(transactionProjects.update).not.toHaveBeenCalled();
   });
@@ -215,7 +225,7 @@ describe('TasksService', () => {
     transactionProjects.findByIdForUpdate.mockResolvedValue(null);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(repo.create).not.toHaveBeenCalled();
   });
 
@@ -226,7 +236,7 @@ describe('TasksService', () => {
     });
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ProjectArchivedException);
     expect(repo.create).not.toHaveBeenCalled();
   });
 
@@ -246,7 +256,7 @@ describe('TasksService', () => {
     transactionProjects.update.mockResolvedValue(null);
     await expect(
       service.createTask(orgId, projectId, { title: 'A task' }, creatorId),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
@@ -362,7 +372,8 @@ describe('TasksService', () => {
       service.getTaskFeed(orgId, { limit: 20, cursor: 'not-a-cursor' }),
     ).rejects.toMatchObject({
       status: 400,
-      response: { message: 'Invalid task cursor' },
+      code: 'VALIDATION_FAILED',
+      details: [{ field: 'cursor', errors: ['Invalid task cursor'] }],
     });
     expect(repo.findFeed).not.toHaveBeenCalled();
   });
@@ -379,7 +390,7 @@ describe('TasksService', () => {
   it('throws when retrieving a missing task', async () => {
     repo.findById.mockResolvedValue(null);
     await expect(service.getTask(orgId, taskId)).rejects.toBeInstanceOf(
-      NotFoundException,
+      NotFoundAppException,
     );
   });
 
@@ -387,7 +398,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(task);
     projects.getProjectForTask.mockResolvedValue(null);
     await expect(service.getTask(orgId, taskId)).rejects.toBeInstanceOf(
-      NotFoundException,
+      NotFoundAppException,
     );
   });
 
@@ -428,7 +439,7 @@ describe('TasksService', () => {
     projects.getProjectForTask.mockResolvedValue(null);
     await expect(
       service.getProjectTasks(orgId, projectId),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(repo.findByProject).not.toHaveBeenCalled();
   });
 
@@ -652,7 +663,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(null);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   it('rejects updates when the parent project is archived', async () => {
@@ -663,7 +674,7 @@ describe('TasksService', () => {
     });
     await expect(
       service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ProjectArchivedException);
     expect(repo.update).not.toHaveBeenCalled();
   });
 
@@ -695,7 +706,7 @@ describe('TasksService', () => {
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
       service.updateTask(orgId, taskId, { status: to }, adminActor),
-    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    ).rejects.toBeInstanceOf(InvalidStatusTransitionException);
     expect(repo.update).not.toHaveBeenCalled();
   });
 
@@ -714,7 +725,7 @@ describe('TasksService', () => {
     repo.update.mockResolvedValue(null);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Updated' }, adminActor),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   it('deletes a task', async () => {
@@ -731,7 +742,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(null);
     await expect(
       service.deleteTask(orgId, taskId, adminActor),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   it('rejects deletion when the parent project is archived', async () => {
@@ -742,7 +753,7 @@ describe('TasksService', () => {
     });
     await expect(
       service.deleteTask(orgId, taskId, adminActor),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ProjectArchivedException);
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
@@ -752,7 +763,7 @@ describe('TasksService', () => {
     repo.delete.mockResolvedValue(false);
     await expect(
       service.deleteTask(orgId, taskId, adminActor),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
   });
 
   // Phase 4 checkpoint 5: ownership authorization in the service layer.
@@ -776,10 +787,10 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(null);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Nope' }, memberOutsider),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     await expect(
       service.deleteTask(orgId, taskId, memberOutsider),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(repo.update).not.toHaveBeenCalled();
     expect(repo.delete).not.toHaveBeenCalled();
   });
@@ -789,7 +800,7 @@ describe('TasksService', () => {
     projects.getProjectForTask.mockResolvedValue(project);
     await expect(
       service.updateTask(orgId, taskId, { title: 'Nope' }, memberOutsider),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenAppException);
     expect(repo.update).not.toHaveBeenCalled();
   });
 
@@ -803,7 +814,7 @@ describe('TasksService', () => {
     repo.findById.mockResolvedValue(assignedOnly);
     await expect(
       service.deleteTask(orgId, taskId, memberAssignee),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenAppException);
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
@@ -845,7 +856,7 @@ describe('TasksService', () => {
         { assigneeId: memberAssignee.id },
         memberCreator,
       ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(ForbiddenAppException);
     expect(repo.update).not.toHaveBeenCalled();
   });
 
