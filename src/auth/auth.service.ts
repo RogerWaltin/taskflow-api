@@ -89,21 +89,23 @@ export class AuthService {
           );
         }
 
-        const organization = organizations.create({
-          name: input.organizationName,
-          slug,
-        });
-        const savedOrganization = await organizations.save(organization);
+        const savedOrganization = await organizations.save(
+          organizations.create({
+            name: input.organizationName,
+            slug,
+          }),
+        );
 
-        const user = users.create({
-          organizationId: savedOrganization.id,
-          email,
-          name: input.name,
-          passwordHash,
-          role: UserRole.ADMIN,
-          isActive: true,
-        });
-        const savedUser = await users.save(user);
+        const savedUser = await users.save(
+          users.create({
+            organizationId: savedOrganization.id,
+            email,
+            name: input.name,
+            passwordHash,
+            role: UserRole.ADMIN,
+            isActive: true,
+          }),
+        );
         const pair = this.issueTokenPair(savedUser);
         const refresh = this.refreshTokenService.issue(savedUser.id);
 
