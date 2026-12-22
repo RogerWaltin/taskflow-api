@@ -88,6 +88,56 @@ describe('GlobalExceptionFilter (Error Envelope v2)', () => {
     expect(tooLarge.status).toHaveBeenCalledWith(413);
   });
 
+  it('maps charset.unsupported to a generic 415 without echoing the charset', () => {
+    const response = run({
+      type: 'charset.unsupported',
+      status: 415,
+      message: 'unsupported charset "SECRET-CHARSET-9000"',
+    });
+    const body = response.json.mock.calls[0][0] as {
+      error: { code: string; message: string };
+    };
+    expect(response.status).toHaveBeenCalledWith(415);
+    expect(body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    expect(JSON.stringify(body)).not.toContain('SECRET-CHARSET-9000');
+  });
+
+  it('checks the prototype sentinel before generic entity.parse.failed', () => {
+    // body-parser stamps type=entity.parse.failed on our reviver error
+    // while keeping its message; the specific mapping must win.
+    const response = run({
+      type: 'entity.parse.failed',
+      status: 400,
+      message: 'Prototype-sensitive properties are not allowed',
+    });
+    const body = response.json.mock.calls[0][0] as {
+      error: {
+        code: string;
+        details?: { field: string; errors: string[] }[];
+      };
+    };
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(body.error.code).toBe('VALIDATION_FAILED');
+    expect(body.error.details).toEqual([
+      {
+        field: 'body',
+        errors: ['Request body contains a prohibited property'],
+      },
+    ]);
+    expect(JSON.stringify(body)).not.toContain('Prototype-sensitive');
+  });
+
+  it('finds the prototype sentinel through a cause chain', () => {
+    const inner = new Error('Prototype-sensitive properties are not allowed');
+    const wrapped = Object.assign(new Error('parse failed'), {
+      type: 'entity.parse.failed',
+      status: 400,
+      cause: inner,
+    });
+    const response = run(wrapped);
+    expect(response.json.mock.calls[0][0].error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('maps a unique violation to 409 naming only the public field', () => {
     const driverError = Object.assign(new Error('duplicate key'), {
       code: '23505',
