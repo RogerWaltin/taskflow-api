@@ -1,10 +1,10 @@
+import { Inject, Injectable } from '@nestjs/common';
+
 import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { QueryFailedError } from 'typeorm';
+  ConflictAppException,
+  LastAdminException,
+  NotFoundAppException,
+} from '../common/errors/app.exception.js';
 
 import { UnitOfWork } from '../database/unit-of-work.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
@@ -16,24 +16,6 @@ import { toUserResponse } from './users.mapper.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { UserRole } from './user-role.enum.js';
 import type { UserListQuery, UserRecord } from './users.types.js';
-
-interface PostgresConstraintError {
-  code?: unknown;
-  constraint?: unknown;
-}
-
-function isEmailUniqueViolation(error: unknown): boolean {
-  if (!(error instanceof QueryFailedError)) {
-    return false;
-  }
-
-  const driverError = error.driverError as PostgresConstraintError;
-  return (
-    driverError.code === '23505' &&
-    (driverError.constraint === 'users_email_uq' ||
-      driverError.constraint === 'users_organization_id_email_uq')
-  );
-}
 
 @Injectable()
 export class UsersService {
@@ -54,32 +36,28 @@ export class UsersService {
 
     const existing = await this.usersRepository.findByEmail(email);
     if (existing) {
-      throw new ConflictException('An account with this email already exists');
+      throw new ConflictAppException(
+        'An account with this email already exists',
+      );
     }
 
-    try {
-      const created = await this.usersRepository.create(orgId, {
-        email,
-        name: input.name,
-        role: input.role,
-        passwordHash,
-      });
-      return toUserResponse(created);
-    } catch (error) {
-      if (isEmailUniqueViolation(error)) {
-        throw new ConflictException(
-          'An account with this email already exists',
-        );
-      }
-      throw error;
-    }
+    // A unique-violation race between the check above and the insert
+    // surfaces as a QueryFailedError, which the global exception
+    // filter now owns and maps to 409 CONFLICT (C5.5).
+    const created = await this.usersRepository.create(orgId, {
+      email,
+      name: input.name,
+      role: input.role,
+      passwordHash,
+    });
+    return toUserResponse(created);
   }
 
   async fetchUser(orgId: string, userId: string): Promise<UserResponseDto> {
     const user = await this.usersRepository.findById(orgId, userId);
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundAppException('User not found');
     }
 
     return toUserResponse(user);
@@ -105,12 +83,12 @@ export class UsersService {
       // count administrators or write a new role.
       const organizationLocked = await users.lockOrganization(orgId);
       if (!organizationLocked) {
-        throw new NotFoundException('User not found');
+        throw new NotFoundAppException('User not found');
       }
 
       const target = await users.findById(orgId, userId);
       if (!target) {
-        throw new NotFoundException('User not found');
+        throw new NotFoundAppException('User not found');
       }
 
       const removesAdmin =
@@ -121,15 +99,13 @@ export class UsersService {
       if (removesAdmin) {
         const activeAdmins = await users.countActiveAdmins(orgId);
         if (activeAdmins <= 1) {
-          throw new ConflictException(
-            'Cannot demote the last active administrator of this organization',
-          );
+          throw new LastAdminException();
         }
       }
 
       const saved = await users.updateRole(orgId, userId, newRole);
       if (!saved) {
-        throw new NotFoundException('User not found');
+        throw new NotFoundAppException('User not found');
       }
 
       return saved;

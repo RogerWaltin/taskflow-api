@@ -5,9 +5,10 @@ import { ProjectsRepository } from './repositories/projects.repository.js';
 import { PostgresProjectsRepository } from './repositories/projects.repository.postgres.js';
 import { UnitOfWorkModule } from '../database/unit-of-work.module.js';
 import { PaginationOptionsPipe } from '../common/pipes/pagination-options.pipe.js';
+import { RequestContextModule } from '../common/observability/request-context.module.js';
 
 @Module({
-  imports: [UnitOfWorkModule],
+  imports: [UnitOfWorkModule, RequestContextModule],
   controllers: [ProjectsController],
   providers: [
     ProjectsService,

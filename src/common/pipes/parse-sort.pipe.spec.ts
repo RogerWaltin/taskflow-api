@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { ValidationFailedException } from '../errors/app.exception.js';
 import { describe, expect, it } from 'vitest';
 
 import { ParseSortPipe } from './parse-sort.pipe.js';
@@ -27,10 +27,21 @@ describe('ParseSortPipe', () => {
   });
 
   it('includes the configured allow-list in unsupported-field errors', () => {
-    expect(() => projectPipe.transform('password')).toThrow(
+    const capture = (transform: () => unknown): string => {
+      try {
+        transform();
+      } catch (error) {
+        expect(error).toBeInstanceOf(ValidationFailedException);
+        const details = (error as ValidationFailedException).details;
+        return details?.[0]?.errors[0] ?? '';
+      }
+      throw new Error('expected transform to throw');
+    };
+
+    expect(capture(() => projectPipe.transform('password'))).toContain(
       'Allowed fields: name, key, createdAt',
     );
-    expect(() => taskPipe.transform('password')).toThrow(
+    expect(capture(() => taskPipe.transform('password'))).toContain(
       'Allowed fields: number, priority, dueDate, createdAt',
     );
   });
@@ -42,6 +53,8 @@ describe('ParseSortPipe', () => {
     'name,,key',
     'name,key,createdAt,createdAt',
   ])('rejects invalid sort syntax: %s', (sort) => {
-    expect(() => projectPipe.transform(sort)).toThrow(BadRequestException);
+    expect(() => projectPipe.transform(sort)).toThrow(
+      ValidationFailedException,
+    );
   });
 });

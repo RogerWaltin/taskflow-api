@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { RefreshTokenService } from './refresh-token.service.js';
@@ -46,7 +46,9 @@ describe('RefreshTokenService', () => {
     };
     const verifier = new RefreshTokenService(otherConfig as never);
 
-    expect(() => verifier.verify(issued.token)).toThrow(UnauthorizedException);
+    expect(() => verifier.verify(issued.token)).toThrow(
+      UnauthenticatedException,
+    );
   });
 
   it('rejects tampering and never accepts an access-token algorithm', () => {
@@ -55,14 +57,14 @@ describe('RefreshTokenService', () => {
     const [header, payload, signature] = issued.token.split('.');
     const tampered = `${header}.${payload}x.${signature}`;
 
-    expect(() => service.verify(tampered)).toThrow(UnauthorizedException);
+    expect(() => service.verify(tampered)).toThrow(UnauthenticatedException);
 
     const noneHeader = Buffer.from(
       JSON.stringify({ alg: 'none', typ: 'JWT' }),
     ).toString('base64url');
     const invalidAlgorithm = `${noneHeader}.${payload}.${signature}`;
     expect(() => service.verify(invalidAlgorithm)).toThrow(
-      UnauthorizedException,
+      UnauthenticatedException,
     );
   });
 });

@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+import { Injectable, PipeTransform } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+
+import { ValidationFailedException } from '../errors/app.exception.js';
 
 export interface PaginationQueryInput {
   page?: number;
@@ -25,9 +27,12 @@ export class PaginationOptionsPipe implements PipeTransform<
     const maxPageSize = this.configService.getOrThrow<number>('MAX_PAGE_SIZE');
 
     if (limit > maxPageSize) {
-      throw new BadRequestException(
-        `limit must not exceed MAX_PAGE_SIZE (${maxPageSize})`,
-      );
+      throw new ValidationFailedException([
+        {
+          field: 'limit',
+          errors: [`limit must not exceed MAX_PAGE_SIZE (${maxPageSize})`],
+        },
+      ]);
     }
 
     return { ...value, page, limit };

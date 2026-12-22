@@ -432,10 +432,16 @@ describe.skipIf(!safeTestDatabase)(
           }),
         )
         .send({ tasks })
-        .expect(422);
+        .expect(400);
 
-      expect(response.body.message).toContain(
-        'tasks.36.title title must be longer than or equal to 1 characters',
+      // Envelope v2: field and message are separate (Phase 2's 422 +
+      // prefixed-message shape was retired); nothing persists either way.
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      expect(response.body.error.details).toContainEqual(
+        expect.objectContaining({ field: 'tasks.36.title' }),
+      );
+      expect(JSON.stringify(response.body)).toContain(
+        'title must be longer than or equal to 1 characters',
       );
 
       const counts = await dataSource.query<

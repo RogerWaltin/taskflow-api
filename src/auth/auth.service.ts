@@ -1,10 +1,13 @@
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { IsNull, QueryFailedError, DataSource } from 'typeorm';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { IsNull, DataSource } from 'typeorm';
+
+import {
+  ConflictAppException,
+  UnauthenticatedException,
+} from '../common/errors/app.exception.js';
+import { RequestContextService } from '../common/observability/request-context.js';
 import { randomUUID } from 'node:crypto';
 
 import { OrganizationEntity } from '../database/entities/organization.entity.js';
@@ -27,27 +30,11 @@ import type { AccessTokenResponseDto } from './dto/access-token-response.dto.js'
 import type { CurrentUserResponseDto } from './dto/current-user-response.dto.js';
 import type { RefreshTokenDto } from './dto/refresh-token.dto.js';
 
-interface PostgresConstraintError {
-  code?: unknown;
-  constraint?: unknown;
-}
-
 interface RefreshTokenPair {
   tokenType: 'Bearer';
   accessToken: string;
   expiresIn: number;
   refreshToken: string;
-}
-
-function isEmailUniqueViolation(error: unknown): boolean {
-  if (!(error instanceof QueryFailedError)) {
-    return false;
-  }
-
-  const driverError = error.driverError as PostgresConstraintError;
-  return (
-    driverError.code === '23505' && driverError.constraint === 'users_email_uq'
-  );
 }
 
 function toSlugBase(value: string): string {
@@ -68,6 +55,9 @@ export class AuthService {
     private readonly passwordHasher: PasswordHasher,
     private readonly accessTokenService: AccessTokenService,
     private readonly refreshTokenService: RefreshTokenService,
+    private readonly requestContext: RequestContextService,
+    @InjectPinoLogger(AuthService.name)
+    private readonly logger: PinoLogger,
   ) {}
 
   async register(input: RegisterDto): Promise<RegisterResponseDto> {
@@ -76,77 +66,71 @@ export class AuthService {
     const slugBase = toSlugBase(input.organizationName) || 'organization';
     const slug = `${slugBase}-${randomUUID()}`;
 
-    try {
-      return await this.dataSource.transaction(async (manager) => {
-        const users = manager.getRepository(UserEntity);
-        const organizations = manager.getRepository(OrganizationEntity);
-        const refreshTokens = manager.getRepository(RefreshTokenEntity);
+    // A unique-violation race on the email insert surfaces as a
+    // QueryFailedError, which the global exception filter maps to
+    // 409 CONFLICT (C5.5); there is no local try/catch mapping anymore.
+    return this.dataSource.transaction(async (manager) => {
+      const users = manager.getRepository(UserEntity);
+      const organizations = manager.getRepository(OrganizationEntity);
+      const refreshTokens = manager.getRepository(RefreshTokenEntity);
 
-        const existingUser = await users.findOneBy({ email });
-        if (existingUser) {
-          throw new ConflictException(
-            'An account with this email already exists',
-          );
-        }
-
-        const savedOrganization = await organizations.save(
-          organizations.create({
-            name: input.organizationName,
-            slug,
-          }),
-        );
-
-        const savedUser = await users.save(
-          users.create({
-            organizationId: savedOrganization.id,
-            email,
-            name: input.name,
-            passwordHash,
-            role: UserRole.ADMIN,
-            isActive: true,
-          }),
-        );
-        const pair = this.issueTokenPair(savedUser);
-        const refresh = this.refreshTokenService.issue(savedUser.id);
-
-        await refreshTokens.save(
-          refreshTokens.create({
-            id: refresh.id,
-            userId: savedUser.id,
-            familyId: refresh.familyId,
-            tokenHash: this.refreshTokenService.hash(refresh.token),
-            expiresAt: refresh.expiresAt,
-            usedAt: null,
-            revokedAt: null,
-          }),
-        );
-
-        return {
-          organization: {
-            id: savedOrganization.id,
-            name: savedOrganization.name,
-            slug: savedOrganization.slug,
-          },
-          user: {
-            id: savedUser.id,
-            email: savedUser.email,
-            name: savedUser.name,
-            role: savedUser.role,
-            organizationId: savedUser.organizationId,
-            createdAt: savedUser.createdAt.toISOString(),
-          },
-          ...pair,
-          refreshToken: refresh.token,
-        };
-      });
-    } catch (error) {
-      if (isEmailUniqueViolation(error)) {
-        throw new ConflictException(
+      const existingUser = await users.findOneBy({ email });
+      if (existingUser) {
+        throw new ConflictAppException(
           'An account with this email already exists',
         );
       }
-      throw error;
-    }
+
+      const savedOrganization = await organizations.save(
+        organizations.create({
+          name: input.organizationName,
+          slug,
+        }),
+      );
+
+      const savedUser = await users.save(
+        users.create({
+          organizationId: savedOrganization.id,
+          email,
+          name: input.name,
+          passwordHash,
+          role: UserRole.ADMIN,
+          isActive: true,
+        }),
+      );
+      const pair = this.issueTokenPair(savedUser);
+      const refresh = this.refreshTokenService.issue(savedUser.id);
+
+      await refreshTokens.save(
+        refreshTokens.create({
+          id: refresh.id,
+          userId: savedUser.id,
+          familyId: refresh.familyId,
+          tokenHash: this.refreshTokenService.hash(refresh.token),
+          expiresAt: refresh.expiresAt,
+          usedAt: null,
+          revokedAt: null,
+        }),
+      );
+
+      return {
+        organization: {
+          id: savedOrganization.id,
+          name: savedOrganization.name,
+          slug: savedOrganization.slug,
+        },
+        user: {
+          id: savedUser.id,
+          email: savedUser.email,
+          name: savedUser.name,
+          role: savedUser.role,
+          organizationId: savedUser.organizationId,
+          createdAt: savedUser.createdAt.toISOString(),
+        },
+        ...pair,
+        refreshToken: refresh.token,
+      };
+    });
   }
 
   async login(input: LoginDto): Promise<AccessTokenResponseDto> {
@@ -160,12 +144,12 @@ export class AuthService {
 
     if (!user) {
       await this.passwordHasher.verifyDummy(input.password);
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthenticatedException('Invalid credentials');
     }
 
     if (!user.isActive) {
       await this.passwordHasher.verifyDummy(input.password);
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthenticatedException('Invalid credentials');
     }
 
     const passwordMatches = await this.passwordHasher.verify(
@@ -174,7 +158,7 @@ export class AuthService {
     );
 
     if (!passwordMatches) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthenticatedException('Invalid credentials');
     }
 
     const pair = this.issueTokenPair(user);
@@ -189,6 +173,15 @@ export class AuthService {
       revokedAt: null,
     });
 
+    // Ids only: never the email, and never any token material.
+    this.logger.info(
+      {
+        reqId: this.requestContext.getRequestId(),
+        userId: user.id,
+        orgId: user.organizationId,
+      },
+      'login succeeded',
+    );
     return { ...pair, refreshToken: refresh.token };
   }
 
@@ -207,12 +200,12 @@ export class AuthService {
       !this.refreshTokenService.matches(presentedToken, stored.tokenHash) ||
       stored.expiresAt.getTime() <= Date.now()
     ) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthenticatedException('Invalid or expired refresh token');
     }
 
     if (stored.usedAt !== null || stored.revokedAt !== null) {
       await this.revokeFamily(stored.familyId);
-      throw new UnauthorizedException('Refresh token reuse detected');
+      throw new UnauthenticatedException('Refresh token reuse detected');
     }
 
     const user = await this.dataSource.getRepository(UserEntity).findOneBy({
@@ -221,7 +214,9 @@ export class AuthService {
     });
     if (!user) {
       await this.revokeFamily(stored.familyId);
-      throw new UnauthorizedException('Authenticated account is unavailable');
+      throw new UnauthenticatedException(
+        'Authenticated account is unavailable',
+      );
     }
 
     const nextRefresh = this.refreshTokenService.issue(
@@ -265,7 +260,7 @@ export class AuthService {
       // thrown exception inside that transaction would roll back the family
       // revocation and leave the winner's replacement token usable.
       await this.revokeFamily(stored.familyId);
-      throw new UnauthorizedException('Refresh token reuse detected');
+      throw new UnauthenticatedException('Refresh token reuse detected');
     }
 
     return { ...nextPair, refreshToken: nextRefresh.token };
@@ -275,8 +270,16 @@ export class AuthService {
     let claims: RefreshTokenPayload;
     try {
       claims = this.refreshTokenService.verify(input.refreshToken);
-    } catch {
-      // Invalid tokens are indistinguishable from unknown sessions at logout.
+    } catch (error: unknown) {
+      // Invalid tokens are indistinguishable from unknown sessions at
+      // logout. Log at debug (without the token) and still return 204.
+      this.logger.debug(
+        {
+          reqId: this.requestContext.getRequestId(),
+          err: error instanceof Error ? error.message : 'invalid refresh token',
+        },
+        'logout presented a token that did not verify',
+      );
       return;
     }
 
@@ -306,7 +309,9 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new UnauthorizedException('Authenticated account is unavailable');
+      throw new UnauthenticatedException(
+        'Authenticated account is unavailable',
+      );
     }
 
     return {

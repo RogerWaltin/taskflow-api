@@ -6,7 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../src/app.setup.js';
 import { TasksRepository } from '../src/tasks/Repositories/tasks.repository.js';
 import { UserRole } from '../src/users/user-role.enum.js';
-import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
+import {
+  createTestModuleBuilder,
+  issueTestAuthorization,
+  seedTestUser,
+} from './test-app.js';
 
 // Phase 4 checkpoint 5: RBAC matrix, guard-before-pipe precedence,
 // JWT-derived tenant identity, and task ownership over real HTTP.
@@ -200,6 +204,7 @@ describe('Phase 4 checkpoint 5 RBAC and ownership (e2e)', () => {
   });
 
   it('enforces task ownership for MEMBER updates and deletes', async () => {
+    seedTestUser(app, { id: assigneeId, organizationId: orgA });
     const project = await createProject(asAdminA());
     const task = await createTask(asCreator(), project.id, {
       title: 'Owned task',

@@ -17,5 +17,8 @@ import { UsersService } from './users.service.js';
       useClass: PostgresUsersRepository,
     },
   ],
+  // TasksService checks that an assignee belongs to the caller's
+  // organization through this repository (Phase 5, 422 rule).
+  exports: [UsersRepository],
 })
 export class UsersModule {}

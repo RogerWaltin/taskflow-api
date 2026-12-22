@@ -7,3 +7,5 @@ process.env.JWT_ACCESS_SECRET ??=
   'test-only-access-secret-that-is-at-least-32-characters';
 process.env.JWT_REFRESH_SECRET ??=
   'test-only-refresh-secret-that-is-at-least-32-characters';
+// Keep test output readable; individual suites may override before imports.
+process.env.LOG_LEVEL ??= 'silent';

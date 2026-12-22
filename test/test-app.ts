@@ -46,6 +46,35 @@ export function issueTestAuthorization(
   return `Bearer ${accessToken}`;
 }
 
+/**
+ * Seeds a user directly in the in-memory users repository. Phase 5
+ * enforces "assignee must belong to the caller's organization", so
+ * tests that assign tasks now need a real user row with the id they
+ * use as assigneeId.
+ */
+export function seedTestUser(
+  app: INestApplication,
+  user: {
+    id: string;
+    organizationId: string;
+    email?: string;
+    role?: UserRole;
+  },
+): void {
+  const repository = app.get(UsersRepository) as InMemoryUsersRepository;
+  const now = new Date().toISOString();
+  repository.seedUser({
+    id: user.id,
+    organizationId: user.organizationId,
+    email: user.email ?? `${user.id}@example.com`,
+    name: 'Seeded User',
+    role: user.role ?? UserRole.MEMBER,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 export function createTestModuleBuilder() {
   // The unit of work and both repository tokens must point at the same
   // in-memory instances so a transaction callback sees the same data as the

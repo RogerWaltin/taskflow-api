@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ConflictException } from '@nestjs/common';
+import { LastAdminException } from '../src/common/errors/app.exception.js';
 import { DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -90,7 +90,7 @@ describe.skipIf(!safeTestDatabase)('last-admin protection (PostgreSQL)', () => {
 
     await expect(
       service.changeRole(organizationId, adminId, UserRole.MEMBER),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(LastAdminException);
 
     expect(await countActiveAdmins()).toBe(1);
   });
@@ -101,7 +101,7 @@ describe.skipIf(!safeTestDatabase)('last-admin protection (PostgreSQL)', () => {
 
     await expect(
       service.changeRole(organizationId, activeId, UserRole.MEMBER),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(LastAdminException);
 
     expect(await countActiveAdmins()).toBe(1);
   });
@@ -135,7 +135,7 @@ describe.skipIf(!safeTestDatabase)('last-admin protection (PostgreSQL)', () => {
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
-      ConflictException,
+      LastAdminException,
     );
     expect(await countActiveAdmins()).toBe(1);
   });

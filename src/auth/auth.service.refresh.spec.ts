@@ -1,4 +1,9 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
+import { RequestContextService } from '../common/observability/request-context.js';
+import {
+  asPinoLogger,
+  createFakePinoLogger,
+} from '../../test/support/fake-pino-logger.js';
 import { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -87,6 +92,8 @@ describe('AuthService refresh-token lifecycle', () => {
         hash: vi.fn().mockReturnValue('b'.repeat(64)),
         matches: vi.fn().mockReturnValue(true),
       } as unknown as RefreshTokenService,
+      new RequestContextService(),
+      asPinoLogger(createFakePinoLogger()),
     );
   });
 
@@ -124,7 +131,7 @@ describe('AuthService refresh-token lifecycle', () => {
 
     await expect(
       service.refresh({ refreshToken: 'old-refresh-token' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(UnauthenticatedException);
 
     expect(updateToken).toHaveBeenCalledWith(
       { familyId, revokedAt: expect.anything() },
@@ -140,7 +147,7 @@ describe('AuthService refresh-token lifecycle', () => {
 
     await expect(
       service.refresh({ refreshToken: 'old-refresh-token' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(UnauthenticatedException);
 
     expect(updateToken).toHaveBeenNthCalledWith(
       1,
@@ -161,7 +168,7 @@ describe('AuthService refresh-token lifecycle', () => {
 
   it('returns from logout for malformed tokens without querying the database', async () => {
     verifyRefresh.mockImplementation(() => {
-      throw new UnauthorizedException();
+      throw new UnauthenticatedException('Invalid or expired refresh token');
     });
 
     await expect(

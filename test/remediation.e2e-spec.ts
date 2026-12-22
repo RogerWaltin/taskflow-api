@@ -3,7 +3,11 @@ import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
+import {
+  createTestModuleBuilder,
+  issueTestAuthorization,
+  seedTestUser,
+} from './test-app.js';
 
 describe('Phase 1 bug remediation (e2e)', () => {
   const orgA = '33333333-3333-4333-8333-333333333333';
@@ -103,7 +107,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
         )
         .send(body)
         .expect(400);
-      expect(response.body.statusCode).toBe(400);
+      expect(response.body.error.status).toBe(400);
     }
 
     await api()
@@ -203,8 +207,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
         )
         .expect(404);
       expect(getResponse.body).toMatchObject({
-        statusCode: 404,
-        message: 'Project not found',
+        error: { status: 404, code: 'NOT_FOUND', message: 'Project not found' },
       });
 
       const patchResponse = await api()
@@ -216,8 +219,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
         .send({ name: 'Unauthorized change' })
         .expect(404);
       expect(patchResponse.body).toMatchObject({
-        statusCode: 404,
-        message: 'Project not found',
+        error: { status: 404, code: 'NOT_FOUND', message: 'Project not found' },
       });
     }
 
@@ -236,7 +238,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
         issueTestAuthorization(app, { organizationId: orgA }),
       )
       .expect(404);
-    expect(goneGet.body.message).toBe('Project not found');
+    expect(goneGet.body.error.message).toBe('Project not found');
 
     const gonePatch = await api()
       .patch(`/api/v1/projects/${project.id}`)
@@ -246,7 +248,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
       )
       .send({ name: 'Nope' })
       .expect(404);
-    expect(gonePatch.body.message).toBe('Project not found');
+    expect(gonePatch.body.error.message).toBe('Project not found');
   });
 
   // ---------------------------------------------------------------- BUG-04
@@ -424,7 +426,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
           issueTestAuthorization(app, { organizationId: orgA }),
         )
         .expect(400);
-      expect(JSON.stringify(response.body.message)).toContain(
+      expect(JSON.stringify(response.body)).toContain(
         'Allowed values: ACTIVE, ARCHIVED',
       );
     }
@@ -432,6 +434,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
   // ---------------------------------------------------------------- BUG-06
   it('rejects unsupported task-list query keys while keeping supported filters', async () => {
+    seedTestUser(app, {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      organizationId: orgA,
+    });
     const project = await createProject(orgA, 'TSKQ1');
     const task = await createTask(orgA, project.id, {
       title: 'Filter target',
@@ -495,7 +501,7 @@ describe('Phase 1 bug remediation (e2e)', () => {
           issueTestAuthorization(app, { organizationId: orgA }),
         )
         .expect(400);
-      expect(response.body.statusCode).toBe(400);
+      expect(response.body.error.status).toBe(400);
     }
   });
 
@@ -578,6 +584,10 @@ describe('Phase 1 bug remediation (e2e)', () => {
 
   // ---------------------------------------------------------------- BUG-08
   it('preserves omitted task fields on PATCH', async () => {
+    seedTestUser(app, {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      organizationId: orgA,
+    });
     const project = await createProject(orgA, 'PTCH1');
     const created = await createTask(orgA, project.id, {
       title: 'Original title',

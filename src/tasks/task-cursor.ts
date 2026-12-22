@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { ValidationFailedException } from '../common/errors/app.exception.js';
 
 export interface TaskCursor {
   createdAt: string;
@@ -35,7 +35,9 @@ export function decodeTaskCursor(value: unknown): TaskCursor | undefined {
       throw new Error('Invalid cursor payload');
     return { createdAt: parsed.createdAt, id: parsed.id.toLowerCase() };
   } catch {
-    throw new BadRequestException('Invalid task cursor');
+    throw new ValidationFailedException([
+      { field: 'cursor', errors: ['Invalid task cursor'] },
+    ]);
   }
 }
 

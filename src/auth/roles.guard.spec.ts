@@ -1,8 +1,9 @@
+import { ExecutionContext } from '@nestjs/common';
+
 import {
-  ExecutionContext,
-  ForbiddenException,
-  UnauthorizedException,
-} from '@nestjs/common';
+  ForbiddenAppException,
+  UnauthenticatedException,
+} from '../common/errors/app.exception.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserRole } from '../users/user-role.enum.js';
@@ -60,14 +61,14 @@ describe('RolesGuard', () => {
 
   it('rejects a user whose role is not listed with 403', () => {
     handlerRoles = [UserRole.ADMIN, UserRole.MANAGER];
-    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenAppException);
   });
 
   it('uses handler metadata over controller metadata', () => {
     handlerRoles = [UserRole.ADMIN];
     classRoles = [UserRole.MANAGER, UserRole.MEMBER];
     // MEMBER would pass the class metadata but not the handler override.
-    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenAppException);
   });
 
   it('falls back to controller metadata when the handler has none', () => {
@@ -78,11 +79,11 @@ describe('RolesGuard', () => {
   it('rejects a missing user on a role-restricted route as unauthenticated', () => {
     handlerRoles = [UserRole.ADMIN];
     request.user = undefined;
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+    expect(() => guard.canActivate(context)).toThrow(UnauthenticatedException);
   });
 
   it('rejects a missing user even without role metadata (defense in depth)', () => {
     request.user = undefined;
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+    expect(() => guard.canActivate(context)).toThrow(UnauthenticatedException);
   });
 });

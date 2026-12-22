@@ -3,7 +3,11 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../src/app.setup.js';
-import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
+import {
+  createTestModuleBuilder,
+  issueTestAuthorization,
+  seedTestUser,
+} from './test-app.js';
 
 describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
   const orgA = '11111111-1111-4111-8111-111111111111';
@@ -74,7 +78,7 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
         )
         .send({ key: 'TF', name: 'X', isAdmin: true })
         .expect(400);
-      expect(JSON.stringify(overPosted.body.message)).toContain(
+      expect(JSON.stringify(overPosted.body)).toContain(
         'property isAdmin should not exist',
       );
 
@@ -159,6 +163,7 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
           .expect(400);
       }
 
+      seedTestUser(app, { id: assigneeId, organizationId: orgA });
       const project = await createProject();
       await createTask(orgA, project.id, {
         title: 'Assigned task',
@@ -210,6 +215,7 @@ describe('Phase 1 regression and Phase 2 acceptance (e2e)', () => {
           .expect(400);
       }
 
+      seedTestUser(app, { id: assigneeId, organizationId: orgA });
       const task = await createTask(orgA, project.id, {
         title: 'Assigned task',
         assigneeId,

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { ValidationFailedException } from '../errors/app.exception.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PaginationOptionsPipe } from './pagination-options.pipe.js';
@@ -35,6 +35,8 @@ describe('PaginationOptionsPipe', () => {
   it('rejects a limit above the configured maximum', () => {
     const pipe = createPipe(7, 9);
 
-    expect(() => pipe.transform({ limit: 10 })).toThrow(BadRequestException);
+    expect(() => pipe.transform({ limit: 10 })).toThrow(
+      ValidationFailedException,
+    );
   });
 });

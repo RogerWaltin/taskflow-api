@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+import { Injectable, PipeTransform } from '@nestjs/common';
+
+import { ValidationFailedException } from '../errors/app.exception.js';
 
 @Injectable()
 export class ParseCsvEnumPipe<
@@ -15,7 +17,12 @@ export class ParseCsvEnumPipe<
     }
 
     if (typeof value !== 'string') {
-      throw new BadRequestException('Value must be a comma-separated string');
+      throw new ValidationFailedException([
+        {
+          field: 'value',
+          errors: ['Value must be a comma-separated string'],
+        },
+      ]);
     }
 
     const allowedValues: readonly string[] = Object.values(this.enumValues);
@@ -23,9 +30,14 @@ export class ParseCsvEnumPipe<
 
     for (const requestedValue of requestedValues) {
       if (!allowedValues.includes(requestedValue)) {
-        throw new BadRequestException(
-          `Invalid value "${requestedValue}". Allowed values: ${allowedValues.join(', ')}.`,
-        );
+        throw new ValidationFailedException([
+          {
+            field: 'value',
+            errors: [
+              `Invalid value "${requestedValue}". Allowed values: ${allowedValues.join(', ')}.`,
+            ],
+          },
+        ]);
       }
     }
 

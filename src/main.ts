@@ -5,7 +5,13 @@ import { ConfigService } from '@nestjs/config';
 import { configureApp } from './app.setup.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
+    // Buffer log lines until configureApp installs the pino logger,
+    // so early bootstrap logs are structured too instead of falling
+    // back to Nest's default console logger.
+    bufferLogs: true,
+  });
 
   app.enableShutdownHooks();
   configureApp(app);

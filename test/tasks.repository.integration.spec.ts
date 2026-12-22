@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthenticatedException } from '../src/common/errors/app.exception.js';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -131,7 +131,7 @@ describe.skipIf(!safeTestDatabase)(
           title: 'Ghost creator',
           createdById: '99999999-9999-4999-8999-999999999999',
         }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      ).rejects.toBeInstanceOf(UnauthenticatedException);
     });
 
     it('rejects a creator from another organization', async () => {
@@ -141,7 +141,7 @@ describe.skipIf(!safeTestDatabase)(
           title: 'Foreign creator',
           createdById: foreignCreator,
         }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      ).rejects.toBeInstanceOf(UnauthenticatedException);
     });
 
     it('rejects an inactive creator', async () => {
@@ -154,7 +154,7 @@ describe.skipIf(!safeTestDatabase)(
           title: 'Inactive creator',
           createdById: assigneeId,
         }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      ).rejects.toBeInstanceOf(UnauthenticatedException);
     });
 
     it('persists optional fields and reloads them in the domain shape', async () => {

@@ -126,7 +126,18 @@ describe('Phase 4 checkpoint 7 sensitive-data scan (AC4.1/AC4.4/AC4.10, e2e)', (
 
     expect(unknown.status).toBe(401);
     expect(wrongPassword.status).toBe(401);
-    expect(wrongPassword.text).toBe(unknown.text);
+    // Envelope v2 bodies differ only in per-request fields
+    // (requestId/timestamp); the error itself must be identical so
+    // the response cannot reveal whether the account exists.
+    const stripPerRequestFields = (text: string) => {
+      const body = JSON.parse(text) as { error: Record<string, unknown> };
+      delete body.error.requestId;
+      delete body.error.timestamp;
+      return body;
+    };
+    expect(stripPerRequestFields(wrongPassword.text)).toEqual(
+      stripPerRequestFields(unknown.text),
+    );
   });
 
   it('rejects an inactive user login with the same generic body (AC4.1)', async () => {

@@ -1,4 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+
+import { UnauthenticatedException } from '../common/errors/app.exception.js';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
@@ -121,7 +123,7 @@ export class AccessTokenService {
 
       return payload as AccessTokenPayload;
     } catch {
-      throw new UnauthorizedException('Invalid or expired access token');
+      throw new UnauthenticatedException('Invalid or expired access token');
     }
   }
 

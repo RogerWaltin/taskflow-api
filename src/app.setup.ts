@@ -1,29 +1,91 @@
 import {
-  HttpException,
-  HttpStatus,
   INestApplication,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
 import type { ValidationError } from 'class-validator';
 import { json } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { Logger as NestPinoLogger } from 'nestjs-pino';
 
+import {
+  ValidationFailedException,
+  type ErrorDetail,
+} from './common/errors/app.exception.js';
+import {
+  buildErrorEnvelope,
+  mapUnknownException,
+} from './common/errors/global-exception.filter.js';
+import { requestIdMiddleware } from './common/observability/request-id.middleware.js';
+
+/**
+ * Flattens a class-validator error tree into envelope details. Nested
+ * errors use dotted paths (e.g. `tasks.1.title`) so bulk payloads point
+ * at the exact offending item.
+ */
 function flattenValidationErrors(
   errors: ValidationError[],
   parent = '',
-): string[] {
-  return errors.flatMap((error) => {
+): ErrorDetail[] {
+  const details: ErrorDetail[] = [];
+
+  for (const error of errors) {
     const property = parent ? `${parent}.${error.property}` : error.property;
-    const own = Object.values(error.constraints ?? {}).map(
-      (message) => `${property} ${message}`,
-    );
-    return [...own, ...flattenValidationErrors(error.children ?? [], property)];
-  });
+    const messages = Object.values(error.constraints ?? {});
+    if (messages.length > 0) {
+      details.push({ field: property, errors: messages });
+    }
+    details.push(...flattenValidationErrors(error.children ?? [], property));
+  }
+
+  return details;
 }
 
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+function isBodyParserError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const record = error as Record<string, unknown>;
+  return (
+    record.type === 'entity.parse.failed' ||
+    record.type === 'entity.too.large' ||
+    (record.status === 400 &&
+      typeof record.message === 'string' &&
+      record.message.includes('Prototype-sensitive'))
+  );
+}
+
+/**
+ * Body-parser failures happen in Express middleware, before Nest
+ * routing, so the global exception filter never sees them. This
+ * error-handling middleware renders them with the same mapper the
+ * filter uses, keeping one envelope for every error. Anything that is
+ * not a parser error is passed along untouched.
+ */
+function bodyParserErrorMiddleware(
+  error: unknown,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (!isBodyParserError(error) || res.headersSent) {
+    next(error);
+    return;
+  }
+  const mapped = mapUnknownException(error);
+  res.status(mapped.status).json(buildErrorEnvelope(mapped, req));
+}
+
 export function configureApp(app: INestApplication): void {
+  // Replace Nest's built-in logger with the pino-backed one. Logs
+  // emitted before this call are buffered when the app was created
+  // with bufferLogs: true and flushed through pino here.
+  app.useLogger(app.get(NestPinoLogger));
+
+  // Request id + AsyncLocalStorage context must be established before
+  // anything that can throw, including the body parser.
+  app.use(requestIdMiddleware);
+
   // Global API prefix
   app.setGlobalPrefix('api');
 
@@ -49,8 +111,11 @@ export function configureApp(app: INestApplication): void {
       },
     }),
   );
+  app.use(bodyParserErrorMiddleware);
 
-  // Global validation
+  // Global validation. Every validation failure is 400
+  // VALIDATION_FAILED with structured per-field details (the Phase 2
+  // nested-error 422 distinction was retired by Error Envelope v2).
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -59,28 +124,8 @@ export function configureApp(app: INestApplication): void {
       transformOptions: {
         enableImplicitConversion: false,
       },
-      exceptionFactory: (errors) => {
-        const messages = flattenValidationErrors(errors);
-        // Top-level request-shape errors are 400. Nested DTO errors mean the
-        // request shape was accepted but submitted values failed validation,
-        // so report 422 without coupling behavior to a DTO field.
-        const hasNestedValidationErrors = errors.some(
-          (error) => (error.children?.length ?? 0) > 0,
-        );
-        const status = hasNestedValidationErrors
-          ? HttpStatus.UNPROCESSABLE_ENTITY
-          : HttpStatus.BAD_REQUEST;
-        return new HttpException(
-          {
-            statusCode: status,
-            error: hasNestedValidationErrors
-              ? 'Unprocessable Entity'
-              : 'Bad Request',
-            message: messages,
-          },
-          status,
-        );
-      },
+      exceptionFactory: (errors) =>
+        new ValidationFailedException(flattenValidationErrors(errors)),
     }),
   );
 }

@@ -1,10 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
@@ -12,6 +6,10 @@ import { UserRole } from '../users/user-role.enum.js';
 import type { AccessTokenPayload } from './access-token.service.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 import { ROLES_KEY } from './roles.decorator.js';
+import {
+  ForbiddenAppException,
+  UnauthenticatedException,
+} from '../common/errors/app.exception.js';
 
 interface AuthenticatedRequest extends Request {
   user?: AccessTokenPayload;
@@ -45,7 +43,7 @@ export class RolesGuard implements CanActivate {
     const user = request.user;
 
     if (!user) {
-      throw new UnauthorizedException('Bearer access token required');
+      throw new UnauthenticatedException('Bearer access token required');
     }
 
     const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
@@ -58,7 +56,7 @@ export class RolesGuard implements CanActivate {
     }
 
     if (!requiredRoles.includes(user.role)) {
-      throw new ForbiddenException('Insufficient role for this operation');
+      throw new ForbiddenAppException('Insufficient role for this operation');
     }
 
     return true;

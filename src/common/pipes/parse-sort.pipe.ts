@@ -1,5 +1,11 @@
-import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+import { Injectable, PipeTransform } from '@nestjs/common';
+
+import { ValidationFailedException } from '../errors/app.exception.js';
 import type { SortTerm } from '../sorting.js';
+
+function sortValidationError(message: string): ValidationFailedException {
+  return new ValidationFailedException([{ field: 'sort', errors: [message] }]);
+}
 
 @Injectable()
 export class ParseSortPipe<Field extends string> implements PipeTransform<
@@ -15,13 +21,13 @@ export class ParseSortPipe<Field extends string> implements PipeTransform<
     const sort = value ?? this.defaultSort;
 
     if (typeof sort !== 'string') {
-      throw new BadRequestException('sort must be a comma-separated string');
+      throw sortValidationError('sort must be a comma-separated string');
     }
 
     const requestedTerms = sort.split(',');
 
     if (requestedTerms.length > 3) {
-      throw new BadRequestException('sort cannot contain more than 3 fields');
+      throw sortValidationError('sort cannot contain more than 3 fields');
     }
 
     const seenFields = new Set<Field>();
@@ -34,13 +40,13 @@ export class ParseSortPipe<Field extends string> implements PipeTransform<
       );
 
       if (!field) {
-        throw new BadRequestException(
+        throw sortValidationError(
           `Unsupported sort field "${fieldName || '(empty)'}". Allowed fields: ${this.allowedFields.join(', ')}.`,
         );
       }
 
       if (seenFields.has(field)) {
-        throw new BadRequestException(
+        throw sortValidationError(
           `Sort field "${field}" cannot be specified more than once`,
         );
       }
