@@ -82,6 +82,10 @@ const STATUS_FALLBACK: Record<number, { code: ErrorCode; message: string }> = {
     code: ErrorCodes.PAYLOAD_TOO_LARGE,
     message: 'Request body is too large',
   },
+  415: {
+    code: ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
+    message: 'Request body charset is not supported',
+  },
   422: {
     code: ErrorCodes.VALIDATION_FAILED,
     message: 'Request validation failed',
@@ -96,6 +100,30 @@ const STATUS_FALLBACK: Record<number, { code: ErrorCode; message: string }> = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+const PROTOTYPE_SENTINEL = 'Prototype-sensitive properties are not allowed';
+
+/**
+ * True when the error (or anything in its bounded `cause` chain) is our
+ * JSON reviver's prototype-sensitive rejection. body-parser rethrows
+ * that error with its message intact but stamps `type:
+ * 'entity.parse.failed'` on it, so this must be checked *before* the
+ * generic parse-failed branch or it can never match there. The message
+ * itself is an internal sentinel and is never forwarded to clients.
+ */
+function isPrototypeSensitiveError(exception: unknown): boolean {
+  let current: unknown = exception;
+  for (let depth = 0; depth < 5 && isRecord(current); depth++) {
+    if (
+      typeof current.message === 'string' &&
+      current.message.includes(PROTOTYPE_SENTINEL)
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
 }
 
 function httpExceptionMessage(exception: HttpException): string {
@@ -182,6 +210,23 @@ export function mapUnknownException(exception: unknown): MappedError {
   // Body-parser errors are plain objects (or Errors augmented with
   // `type`/`status` properties) rather than HttpExceptions.
   if (isRecord(exception)) {
+    // Order matters: body-parser wraps our reviver's prototype-key
+    // rejection as `entity.parse.failed`, so the specific check must
+    // run before the generic parse-failed branch below.
+    if (isPrototypeSensitiveError(exception)) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Request validation failed',
+        details: [
+          {
+            field: 'body',
+            errors: ['Request body contains a prohibited property'],
+          },
+        ],
+        unexpected: false,
+      };
+    }
     if (exception.type === 'entity.parse.failed') {
       return {
         status: HttpStatus.BAD_REQUEST,
@@ -198,22 +243,13 @@ export function mapUnknownException(exception: unknown): MappedError {
         unexpected: false,
       };
     }
-    // Our own prototype-key reviver error from the JSON parser.
-    if (
-      exception.status === 400 &&
-      typeof exception.message === 'string' &&
-      exception.message.includes('Prototype-sensitive')
-    ) {
+    if (exception.type === 'charset.unsupported') {
+      // body-parser's message echoes the client-supplied charset; the
+      // envelope uses a fixed message and never forwards it.
       return {
-        status: HttpStatus.BAD_REQUEST,
-        code: ErrorCodes.VALIDATION_FAILED,
-        message: 'Request validation failed',
-        details: [
-          {
-            field: 'body',
-            errors: ['Request body contains a prohibited property'],
-          },
-        ],
+        status: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        code: ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
+        message: 'Request body charset is not supported',
         unexpected: false,
       };
     }

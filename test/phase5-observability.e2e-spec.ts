@@ -3,8 +3,36 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { DataSource } from 'typeorm';
+
 import { configureApp } from '../src/app.setup.js';
+import { UserRole } from '../src/users/user-role.enum.js';
 import { createTestModuleBuilder, issueTestAuthorization } from './test-app.js';
+
+/**
+ * Minimal DataSource whose login query resolves "unknown email", so
+ * login attempts reach the throttler/guard path instead of failing in
+ * the shared test stub (same pattern as phase4-rate-limit.e2e-spec.ts).
+ */
+function fakeLoginDataSource(): DataSource {
+  const chain = {
+    addSelect: () => chain,
+    where: () => chain,
+    getOne: async () => null,
+  };
+  const repository = {
+    createQueryBuilder: () => chain,
+    findOneBy: async () => null,
+  };
+  return {
+    isInitialized: false,
+    manager: {},
+    destroy: async () => undefined,
+    getRepository: () => repository,
+    transaction: async (work: (manager: unknown) => unknown) =>
+      work({ getRepository: () => repository }),
+  } as unknown as DataSource;
+}
 
 describe('Phase 5 observability and error envelope (e2e)', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +51,10 @@ describe('Phase 5 observability and error envelope (e2e)', () => {
   }
 
   beforeEach(async () => {
-    const module = await createTestModuleBuilder().compile();
+    const module = await createTestModuleBuilder()
+      .overrideProvider(DataSource)
+      .useValue(fakeLoginDataSource())
+      .compile();
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
@@ -94,8 +125,48 @@ describe('Phase 5 observability and error envelope (e2e)', () => {
       .expect(401);
     expect(response.headers['www-authenticate']).toBe('Bearer');
     expect(response.headers['x-request-id']).toBe('unauth-test-1');
+    // Guard rejections happen before interceptors; the timing
+    // fallback middleware must still stamp Server-Timing.
+    expect(response.headers['server-timing']).toMatch(/^total;dur=\d+$/);
     expect(response.body.error.code).toBe('UNAUTHENTICATED');
     expect(response.body.error.requestId).toBe('unauth-test-1');
+  });
+
+  it('returns FORBIDDEN with Server-Timing for a role rejection', async () => {
+    const memberAuthorization = issueTestAuthorization(app, {
+      organizationId: orgId,
+      role: UserRole.MEMBER,
+    });
+    const response = await api()
+      .post('/api/v1/projects')
+      .set('Authorization', memberAuthorization)
+      .send({ key: 'NOPE', name: 'Members cannot create projects' })
+      .expect(403);
+    expect(response.headers['server-timing']).toMatch(/^total;dur=\d+$/);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('returns RATE_LIMITED with Retry-After and Server-Timing', async () => {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await api()
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'nobody@example.com',
+          password: 'a-long-secure-passphrase',
+        })
+        .expect(401);
+    }
+
+    const limited = await api()
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'nobody@example.com',
+        password: 'a-long-secure-passphrase',
+      })
+      .expect(429);
+    expect(limited.headers['retry-after']).toBeDefined();
+    expect(limited.headers['server-timing']).toMatch(/^total;dur=\d+$/);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
   });
 
   it('returns NOT_FOUND envelope for unknown routes', async () => {
@@ -116,6 +187,44 @@ describe('Phase 5 observability and error envelope (e2e)', () => {
     expect(response.body.error.code).toBe('MALFORMED_JSON');
     expect(response.headers['x-request-id']).toBeDefined();
   });
+
+  it('returns UNSUPPORTED_MEDIA_TYPE for an unsupported charset without echoing it', async () => {
+    const response = await api()
+      .post('/api/v1/projects')
+      .set('Authorization', authorization)
+      .set('Content-Type', 'application/json; charset=secret-charset-9000')
+      .send('{"key":"TF","name":"Charset"}')
+      .expect(415);
+    expect(response.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    expect(response.body.error.status).toBe(415);
+    expect(JSON.stringify(response.body)).not.toContain('secret-charset-9000');
+    expect(JSON.stringify(response.body)).not.toContain('SECRET-CHARSET-9000');
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'maps prototype-sensitive key %s to VALIDATION_FAILED, not MALFORMED_JSON',
+    async (key) => {
+      const response = await api()
+        .post('/api/v1/projects')
+        .set('Authorization', authorization)
+        .set('Content-Type', 'application/json')
+        .send(
+          `{"key":"PP","name":"prototype probe","${key}":{"polluted":true}}`,
+        )
+        .expect(400);
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      expect(response.body.error.details).toEqual([
+        {
+          field: 'body',
+          errors: ['Request body contains a prohibited property'],
+        },
+      ]);
+      expect(JSON.stringify(response.body)).not.toContain(
+        'Prototype-sensitive',
+      );
+      expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+    },
+  );
 
   it('returns PAYLOAD_TOO_LARGE over the 256 KiB limit', async () => {
     const response = await api()

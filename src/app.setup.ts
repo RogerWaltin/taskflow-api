@@ -3,6 +3,7 @@ import {
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { ValidationError } from 'class-validator';
 import { json } from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -16,6 +17,7 @@ import {
   buildErrorEnvelope,
   mapUnknownException,
 } from './common/errors/global-exception.filter.js';
+import { createTimingFallbackMiddleware } from './common/interceptors/timing.interceptor.js';
 import { requestIdMiddleware } from './common/observability/request-id.middleware.js';
 
 /**
@@ -49,6 +51,7 @@ function isBodyParserError(error: unknown): boolean {
   return (
     record.type === 'entity.parse.failed' ||
     record.type === 'entity.too.large' ||
+    record.type === 'charset.unsupported' ||
     (record.status === 400 &&
       typeof record.message === 'string' &&
       record.message.includes('Prototype-sensitive'))
@@ -80,11 +83,32 @@ export function configureApp(app: INestApplication): void {
   // Replace Nest's built-in logger with the pino-backed one. Logs
   // emitted before this call are buffered when the app was created
   // with bufferLogs: true and flushed through pino here.
-  app.useLogger(app.get(NestPinoLogger));
+  const nestLogger = app.get(NestPinoLogger);
+  app.useLogger(nestLogger);
 
   // Request id + AsyncLocalStorage context must be established before
   // anything that can throw, including the body parser.
   app.use(requestIdMiddleware);
+
+  // Timing fallback for guard rejections: Nest runs guards before
+  // interceptors, so TimingInterceptor never sees 401/403/429-throttler
+  // responses. This middleware (registered before routing) injects
+  // Server-Timing for those, and defers to the interceptor otherwise.
+  const configService = app.get(ConfigService);
+  app.use(
+    createTimingFallbackMiddleware({
+      slowRequestThresholdMs: configService.getOrThrow<number>(
+        'SLOW_REQUEST_THRESHOLD_MS',
+      ),
+      // Only used if the per-request pino-http logger is somehow
+      // absent at finish time; carries the same fields as params.
+      logger: {
+        warn: (obj: unknown, msg?: string) => {
+          nestLogger.warn(msg ?? 'slow request', obj);
+        },
+      },
+    }),
+  );
 
   // Global API prefix
   app.setGlobalPrefix('api');

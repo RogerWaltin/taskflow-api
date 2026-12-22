@@ -50,8 +50,13 @@ Components:
   own fields; TypeORM/pg errors (`23505` -> 409 CONFLICT with public
   field names from an internal allowlist, `23503` -> 409,
   `EntityNotFoundError` -> 404); body-parser plain objects
-  (`entity.parse.failed` -> 400 MALFORMED_JSON, `entity.too.large` ->
-  413 PAYLOAD_TOO_LARGE); other `HttpException`s via a status->code
+  (prototype-sensitive reviver rejections -> 400 VALIDATION_FAILED,
+  checked before `entity.parse.failed` -> 400 MALFORMED_JSON because
+  body-parser wraps the reviver error under that type,
+  `entity.too.large` -> 413 PAYLOAD_TOO_LARGE,
+  `charset.unsupported` -> 415 UNSUPPORTED_MEDIA_TYPE with a fixed
+  message that never echoes the supplied charset); other
+  `HttpException`s via a status->code
   fallback table; anything else (including non-Error throws) -> 500
   INTERNAL_ERROR with the exact message `An unexpected error occurred`.
   Unexpected errors are logged once here (C5.2); their message/stack
@@ -62,7 +67,12 @@ Components:
   `Server-Timing: total;dur=<ms>` on success *and* error paths
   (`finalize` runs as the error travels back through before the filter
   writes), warn log `slow request` with handler + `durationMs` above
-  `SLOW_REQUEST_THRESHOLD_MS`. Payload untouched.
+  `SLOW_REQUEST_THRESHOLD_MS`. Payload untouched. Because guards run
+  *before* interceptors, a fallback middleware registered in
+  `configureApp` stamps the header (via a one-time `writeHead` wrap)
+  and the slow-request warning for guard/throttler rejections
+  (401/403/429); when the interceptor ran it marks `res.locals` and
+  the fallback defers to it, so headers/logs are never duplicated.
 - `src/common/interceptors/logging.interceptor.ts` — debug start/end
   lines with handler and duration. Never logs bodies; never logs
   errors (the filter owns that).
@@ -121,6 +131,7 @@ Components:
 
 `details` appears only when useful (validation, conflicts). Codes are
 stable and never reused: VALIDATION_FAILED, MALFORMED_JSON,
+UNSUPPORTED_MEDIA_TYPE (415, added for charset.unsupported),
 UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, PROJECT_ARCHIVED,
 LAST_ADMIN, PAYLOAD_TOO_LARGE, INVALID_STATUS_TRANSITION,
 ASSIGNEE_NOT_IN_ORGANIZATION, RATE_LIMITED, INTERNAL_ERROR,
