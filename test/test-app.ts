@@ -12,7 +12,9 @@ import { TasksRepository } from '../src/tasks/Repositories/tasks.repository.js';
 import { InMemoryTasksRepository } from '../src/tasks/Repositories/tasks.repository.memory.js';
 import { UsersRepository } from '../src/users/repositories/users.repository.js';
 import { InMemoryUsersRepository } from '../src/users/repositories/users.repository.memory.js';
+import { CACHE_REDIS_CLIENT } from '../src/redis/redis.constants.js';
 import { InMemoryUnitOfWork } from './support/in-memory-unit-of-work.js';
+import { FakeCacheRedisClient } from './support/fake-cache-redis.js';
 import { testDataSource } from './test-data-source.js';
 
 /**
@@ -85,9 +87,17 @@ export function createTestModuleBuilder() {
   const users = new InMemoryUsersRepository();
   const unitOfWork = new InMemoryUnitOfWork(projects, tasks, users);
 
+  // The cache Redis client is replaced with an in-memory fake so fast
+  // suites exercise real CacheService behaviour (hit/miss, TTL
+  // recording) without a Redis server. The queue client stays lazy
+  // and unused in these suites.
+  const cacheRedis = new FakeCacheRedisClient();
+
   return Test.createTestingModule({
     imports: [AppModule],
   })
+    .overrideProvider(CACHE_REDIS_CLIENT)
+    .useValue(cacheRedis)
     .overrideProvider(DataSource)
     .useValue(testDataSource)
     .overrideProvider(ProjectsRepository)

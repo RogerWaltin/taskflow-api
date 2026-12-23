@@ -5,6 +5,7 @@ import type { PaginatedResult } from '../../common/pagination.js';
 import { TasksRepository } from './tasks.repository.js';
 import type {
   NewTask,
+  ProjectStatistics,
   Task,
   TaskFeedItem,
   TaskFeedQuery,
@@ -280,5 +281,44 @@ export class InMemoryTasksRepository extends TasksRepository {
       if (task.organizationId === orgId && task.projectId === projectId)
         this.tasks.delete(id);
     }
+  }
+
+  /**
+   * Test-double equivalent of the PostgreSQL aggregate: only tasks in
+   * this organisation and project are counted, grouped by status. The
+   * production repository computes the same numbers in SQL.
+   */
+  async getProjectStatistics(
+    orgId: string,
+    projectId: string,
+  ): Promise<ProjectStatistics> {
+    const statistics: ProjectStatistics = {
+      totalTasks: 0,
+      todo: 0,
+      inProgress: 0,
+      inReview: 0,
+      done: 0,
+    };
+    for (const task of this.tasks.values()) {
+      if (task.organizationId !== orgId || task.projectId !== projectId) {
+        continue;
+      }
+      statistics.totalTasks += 1;
+      switch (task.status) {
+        case 'TODO':
+          statistics.todo += 1;
+          break;
+        case 'IN_PROGRESS':
+          statistics.inProgress += 1;
+          break;
+        case 'IN_REVIEW':
+          statistics.inReview += 1;
+          break;
+        case 'DONE':
+          statistics.done += 1;
+          break;
+      }
+    }
+    return statistics;
   }
 }

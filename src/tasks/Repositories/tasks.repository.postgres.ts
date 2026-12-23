@@ -10,6 +10,7 @@ import { UserEntity } from '../../database/entities/user.entity.js';
 import type { PaginatedResult } from '../../common/pagination.js';
 import type {
   NewTask,
+  ProjectStatistics,
   Task,
   TaskFeedItem,
   TaskFeedRecord,
@@ -17,7 +18,7 @@ import type {
   TaskListQuery,
   TaskPatch,
 } from '../tasks.types.js';
-import { TASK_DEFAULT_SORT } from '../tasks.types.js';
+import { TASK_DEFAULT_SORT, TASK_STATUSES } from '../tasks.types.js';
 import { TasksRepository } from './tasks.repository.js';
 
 const TASK_SORT_COLUMNS = {
@@ -322,5 +323,58 @@ export class PostgresTasksRepository extends TasksRepository {
 
   async deleteByProject(orgId: string, projectId: string): Promise<void> {
     await this.repository.delete({ organizationId: orgId, projectId });
+  }
+
+  /**
+   * One aggregate query over the project's tasks. `COUNT(*) FILTER
+   * (WHERE ...)` keeps every per-status count in a single scan scoped
+   * by organisation and project; the casts make PostgreSQL return
+   * plain integers instead of int8 strings. With no matching rows the
+   * aggregate still returns one row of zeros.
+   */
+  async getProjectStatistics(
+    orgId: string,
+    projectId: string,
+  ): Promise<ProjectStatistics> {
+    const row = await this.repository
+      .createQueryBuilder('task')
+      .select('CAST(COUNT(*) AS int)', 'totalTasks')
+      .addSelect(
+        'CAST(COUNT(*) FILTER (WHERE task.status = :todoStatus) AS int)',
+        'todo',
+      )
+      .addSelect(
+        'CAST(COUNT(*) FILTER (WHERE task.status = :inProgressStatus) AS int)',
+        'inProgress',
+      )
+      .addSelect(
+        'CAST(COUNT(*) FILTER (WHERE task.status = :inReviewStatus) AS int)',
+        'inReview',
+      )
+      .addSelect(
+        'CAST(COUNT(*) FILTER (WHERE task.status = :doneStatus) AS int)',
+        'done',
+      )
+      .where('task.organizationId = :orgId', { orgId })
+      .andWhere('task.projectId = :projectId', { projectId })
+      .setParameters({
+        todoStatus: TASK_STATUSES.TODO,
+        inProgressStatus: TASK_STATUSES.IN_PROGRESS,
+        inReviewStatus: TASK_STATUSES.IN_REVIEW,
+        doneStatus: TASK_STATUSES.DONE,
+      })
+      .getRawOne<ProjectStatistics>();
+
+    if (!row) {
+      throw new Error('Project statistics aggregate returned no row');
+    }
+
+    return {
+      totalTasks: Number(row.totalTasks),
+      todo: Number(row.todo),
+      inProgress: Number(row.inProgress),
+      inReview: Number(row.inReview),
+      done: Number(row.done),
+    };
   }
 }

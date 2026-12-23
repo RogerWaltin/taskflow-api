@@ -1,15 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
 import { NotFoundAppException } from '../common/errors/app.exception.js';
 import { RequestContextService } from '../common/observability/request-context.js';
 
+import { CacheKeys } from '../cache/cache-keys.js';
+import { CacheService } from '../cache/cache.service.js';
+import type { CacheStatus } from '../cache/cache.service.js';
 import { toPaginatedResponse } from '../common/pagination.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
+import { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
 import { ProjectsRepository } from './repositories/projects.repository.js';
-import { toProjectResponse } from './projects.mapper.js';
+import {
+  toProjectResponse,
+  toProjectStatisticsResponse,
+} from './projects.mapper.js';
 
 import type { ProjectResponseDto } from './dto/project-response.dto.js';
+import type { ProjectStatisticsResponseDto } from './dto/project-statistics-response.dto.js';
 import type { PaginatedResponseDto } from '../common/pagination.js';
 import type {
   NewProject,
@@ -19,13 +28,22 @@ import type {
 } from './projects.types.js';
 import { PROJECT_DEFAULT_SORT } from './projects.types.js';
 
+export interface ProjectStatisticsResult {
+  statistics: ProjectStatisticsResponseDto;
+  cacheStatus: CacheStatus;
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(
     @Inject(ProjectsRepository)
     private readonly projectsRepository: ProjectsRepository,
+    @Inject(TasksRepository)
+    private readonly tasksRepository: TasksRepository,
     @Inject(UnitOfWork)
     private readonly unitOfWork: UnitOfWork,
+    private readonly cacheService: CacheService,
+    private readonly configService: ConfigService,
     private readonly requestContext: RequestContextService,
     @InjectPinoLogger(ProjectsService.name)
     private readonly logger: PinoLogger,
@@ -55,6 +73,42 @@ export class ProjectsService {
     }
 
     return toProjectResponse(project);
+  }
+
+  /**
+   * Project statistics through cache-aside.
+   *
+   * Ownership is verified against the database on every request —
+   * before the cache is consulted — so a cache hit can never leak
+   * statistics to a caller from another organisation, and a
+   * cross-tenant id is indistinguishable from a missing project
+   * (404, the existing behaviour). The org-scoped repository lookup
+   * is one indexed primary-key read. Only then does
+   * `CacheKeys.projectStatistics` (which also embeds the org id) and
+   * the aggregate query run.
+   */
+  async fetchProjectStatistics(
+    orgId: string,
+    id: string,
+  ): Promise<ProjectStatisticsResult> {
+    const project = await this.projectsRepository.findById(orgId, id);
+
+    if (!project) {
+      throw new NotFoundAppException('Project not found');
+    }
+
+    const ttlSeconds =
+      this.configService.getOrThrow<number>('CACHE_TTL_SECONDS');
+    const { value, status } = await this.cacheService.getOrSet(
+      CacheKeys.projectStatistics(orgId, id),
+      ttlSeconds,
+      () => this.tasksRepository.getProjectStatistics(orgId, id),
+    );
+
+    return {
+      statistics: toProjectStatisticsResponse(value),
+      cacheStatus: status,
+    };
   }
 
   async getProjectForTask(orgId: string, id: string): Promise<Project | null> {

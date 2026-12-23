@@ -91,6 +91,20 @@ $ docker compose exec -T redis-cache redis-cli CONFIG GET maxmemory-policy   # a
 $ docker compose exec -T redis-queue redis-cli CONFIG GET maxmemory-policy   # noeviction
 ```
 
+### Project statistics cache (Phase 6 Checkpoint 2)
+
+`GET /api/v1/projects/:projectId/stats` returns aggregate task counts per
+status (`totalTasks`, `todo`, `inProgress`, `inReview`, `done`), computed
+by a PostgreSQL `COUNT(*) FILTER (...)` aggregate — task rows are never
+counted in application memory. Results are cached cache-aside in the cache
+Redis instance under `project-stats:v1:{orgId}:{projectId}` for
+`CACHE_TTL_SECONDS` (default 60), and the `X-Cache` response header reports
+`HIT`, `MISS`, or `BYPASS`. Project ownership is verified in the database on
+every request before the cache is consulted, so another organization's
+project returns 404 even when its statistics are cached. Cache invalidation
+on mutations arrives in a later checkpoint, so counts can be stale for up
+to the TTL. See `docs/phase6-checkpoint-2.md`.
+
 ## Database migrations and seed data
 
 Schema changes are committed as forward-only TypeORM migrations. The app never
