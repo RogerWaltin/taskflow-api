@@ -8,6 +8,8 @@ const baseConfig = {
   DEFAULT_PAGE_SIZE: 20,
   MAX_PAGE_SIZE: 100,
   DATABASE_URL: 'postgresql://taskflow:taskflow@localhost:5432/taskflow',
+  REDIS_URL: 'redis://localhost:6379',
+  QUEUE_REDIS_URL: 'redis://localhost:6380',
   JWT_ACCESS_SECRET: 'test-only-access-secret-that-is-at-least-32-characters',
   JWT_REFRESH_SECRET: 'test-only-refresh-secret-that-is-at-least-32-characters',
 };
@@ -106,6 +108,85 @@ describe('environment validation', () => {
     ).toThrow(/DATABASE_URL: must be a valid PostgreSQL connection URL/);
   });
 
+  it('accepts redis:// and rediss:// URLs for both Redis instances', () => {
+    expect(
+      validateEnvironment({
+        ...baseConfig,
+        REDIS_URL: 'rediss://cache.example.com:6380',
+        QUEUE_REDIS_URL: 'rediss://queue.example.com:6380',
+      }).REDIS_URL,
+    ).toBe('rediss://cache.example.com:6380');
+
+    expect(validateEnvironment(baseConfig).QUEUE_REDIS_URL).toBe(
+      'redis://localhost:6380',
+    );
+  });
+
+  it('rejects a missing REDIS_URL', () => {
+    const withoutRedisUrl: Record<string, unknown> = { ...baseConfig };
+    delete withoutRedisUrl.REDIS_URL;
+    expect(() => validateEnvironment(withoutRedisUrl)).toThrow(/REDIS_URL/);
+  });
+
+  it('rejects a missing QUEUE_REDIS_URL', () => {
+    const withoutQueueRedisUrl: Record<string, unknown> = { ...baseConfig };
+    delete withoutQueueRedisUrl.QUEUE_REDIS_URL;
+    expect(() => validateEnvironment(withoutQueueRedisUrl)).toThrow(
+      /QUEUE_REDIS_URL/,
+    );
+  });
+
+  it('rejects non-Redis protocols and malformed Redis URLs', () => {
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        REDIS_URL: 'http://localhost:6379',
+      }),
+    ).toThrow(/REDIS_URL: must be a valid Redis connection URL/);
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, REDIS_URL: 'not-a-url' }),
+    ).toThrow(/REDIS_URL: must be a valid Redis connection URL/);
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, REDIS_URL: 'redis://' }),
+    ).toThrow(/REDIS_URL: must be a valid Redis connection URL/);
+
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        QUEUE_REDIS_URL: 'postgres://localhost:6380/queue',
+      }),
+    ).toThrow(/QUEUE_REDIS_URL: must be a valid Redis connection URL/);
+
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        QUEUE_REDIS_URL: 'not-a-url',
+      }),
+    ).toThrow(/QUEUE_REDIS_URL: must be a valid Redis connection URL/);
+  });
+
+  it('provides the Phase 6 Redis defaults and rejects values below the minimum', () => {
+    const config = validateEnvironment(baseConfig);
+
+    expect(config.CACHE_TTL_SECONDS).toBe(60);
+    expect(config.QUEUE_ATTEMPTS).toBe(5);
+    expect(config.QUEUE_BACKOFF_MS).toBe(2000);
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, CACHE_TTL_SECONDS: 0 }),
+    ).toThrow(/CACHE_TTL_SECONDS/);
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, QUEUE_ATTEMPTS: 0 }),
+    ).toThrow(/QUEUE_ATTEMPTS/);
+
+    expect(() =>
+      validateEnvironment({ ...baseConfig, QUEUE_BACKOFF_MS: 0 }),
+    ).toThrow(/QUEUE_BACKOFF_MS/);
+  });
+
   it('does not echo database credentials or token secrets in validation errors', () => {
     let message = '';
 
@@ -113,6 +194,7 @@ describe('environment validation', () => {
       validateEnvironment({
         ...baseConfig,
         DATABASE_URL: 'mysql://taskflow:super-secret@localhost/taskflow',
+        REDIS_URL: 'http://user:redis-super-secret@localhost:6379',
         JWT_ACCESS_SECRET: 'this-is-a-secret-that-should-never-be-printed',
         JWT_REFRESH_SECRET:
           'this-is-another-secret-that-should-never-be-printed',
@@ -122,6 +204,8 @@ describe('environment validation', () => {
     }
 
     expect(message).toMatch(/DATABASE_URL/);
+    expect(message).toMatch(/REDIS_URL/);
+    expect(message).not.toContain('redis-super-secret');
     expect(message).not.toContain('super-secret');
     expect(message).not.toContain(
       'this-is-a-secret-that-should-never-be-printed',

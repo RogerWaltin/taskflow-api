@@ -1,6 +1,7 @@
 import type { PaginatedResult } from '../../common/pagination.js';
 import type {
   NewTask,
+  ProjectStatistics,
   Task,
   TaskFeedRecord,
   TaskFeedQuery,
@@ -38,4 +39,14 @@ export abstract class TasksRepository {
   ): Promise<Task | null>;
   abstract delete(orgId: string, taskId: string): Promise<boolean>;
   abstract deleteByProject(orgId: string, projectId: string): Promise<void>;
+
+  /**
+   * Aggregate task counts for one project, calculated by the database
+   * and scoped to the organisation. A project with no tasks returns
+   * all-zero counts.
+   */
+  abstract getProjectStatistics(
+    orgId: string,
+    projectId: string,
+  ): Promise<ProjectStatistics>;
 }

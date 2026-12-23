@@ -50,6 +50,61 @@ Stop the database with `docker compose down`. The named volume keeps its data
 between runs; use `docker compose down -v` only when you intentionally want to
 delete it.
 
+## Local Redis (Phase 6)
+
+`compose.yaml` defines two separate Redis instances. They cannot share one
+instance because a single Redis server has exactly one `maxmemory-policy`,
+and the two workloads need opposite policies:
+
+| Service       | Host port | `maxmemory-policy` | Purpose                                             | Persistence                          |
+| ------------- | --------- | ------------------ | --------------------------------------------------- | ------------------------------------ |
+| `redis-cache` | 6379      | `allkeys-lru`      | Cache data (disposable; rebuildable from PostgreSQL) | None — data loss is acceptable      |
+| `redis-queue` | 6380      | `noeviction`       | Background job queues (BullMQ, later checkpoint)    | Append-only log on a named volume    |
+
+- **Cache uses `allkeys-lru`**: under memory pressure Redis evicts the
+  least-recently-used keys. That is safe for cache entries because they can
+  always be recomputed from PostgreSQL.
+- **Queue uses `noeviction`**: evicting a queued job would silently lose
+  work the application promised to do. When memory is full, Redis rejects
+  new writes with an error instead of dropping jobs, so the failure is
+  visible and can be handled.
+- Separate instances (rather than two logical databases on one instance)
+  are what make different per-instance policies possible at all.
+
+Start or stop them independently or together:
+
+```bash
+$ docker compose up -d redis-cache redis-queue
+$ docker compose stop redis-cache redis-queue
+$ docker compose down            # keeps the queue volume
+$ docker compose down -v         # also deletes the queue volume (destructive)
+```
+
+`REDIS_URL` and `QUEUE_REDIS_URL` in `.env` must match the published host
+ports (`redis://localhost:6379` and `redis://localhost:6380` locally). The
+application connects lazily, so it can start before Redis is up; Redis being
+unavailable never blocks unrelated request handling in this checkpoint.
+Verify both instances with:
+
+```bash
+$ docker compose exec -T redis-cache redis-cli CONFIG GET maxmemory-policy   # allkeys-lru
+$ docker compose exec -T redis-queue redis-cli CONFIG GET maxmemory-policy   # noeviction
+```
+
+### Project statistics cache (Phase 6 Checkpoint 2)
+
+`GET /api/v1/projects/:projectId/stats` returns aggregate task counts per
+status (`totalTasks`, `todo`, `inProgress`, `inReview`, `done`), computed
+by a PostgreSQL `COUNT(*) FILTER (...)` aggregate — task rows are never
+counted in application memory. Results are cached cache-aside in the cache
+Redis instance under `project-stats:v1:{orgId}:{projectId}` for
+`CACHE_TTL_SECONDS` (default 60), and the `X-Cache` response header reports
+`HIT`, `MISS`, or `BYPASS`. Project ownership is verified in the database on
+every request before the cache is consulted, so another organization's
+project returns 404 even when its statistics are cached. Cache invalidation
+on mutations arrives in a later checkpoint, so counts can be stale for up
+to the TTL. See `docs/phase6-checkpoint-2.md`.
+
 ## Database migrations and seed data
 
 Schema changes are committed as forward-only TypeORM migrations. The app never
@@ -118,7 +173,7 @@ docker compose exec -T postgres psql -U taskflow -d taskflow_test -c "DROP SCHEM
 
 ## Interactive API documentation
 
-Start the API after installing dependencies, starting PostgreSQL, and applying migrations:
+Start the API after installing dependencies, starting PostgreSQL and Redis (Redis is optional at boot — clients connect lazily), and applying migrations:
 
 ```bash
 npm run start:dev

@@ -67,6 +67,21 @@ export type TaskPatch = Partial<
   Pick<Task, 'title' | 'description' | 'priority' | 'assigneeId' | 'dueDate'>
 > & { status?: TaskStatus };
 
+/**
+ * Aggregate task counts for one project. Field names are the public
+ * statistics shape; the per-status fields map onto `TASK_STATUSES`
+ * (TODO → todo, IN_PROGRESS → inProgress, IN_REVIEW → inReview,
+ * DONE → done) and are produced by database aggregation, never by
+ * counting loaded task rows in application code.
+ */
+export interface ProjectStatistics {
+  totalTasks: number;
+  todo: number;
+  inProgress: number;
+  inReview: number;
+  done: number;
+}
+
 export interface TaskFilters {
   status?: readonly TaskStatus[];
   priority?: readonly TaskPriority[];

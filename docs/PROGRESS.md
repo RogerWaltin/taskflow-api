@@ -4,12 +4,12 @@
 >
 > **Source of truth for requirements:** `docs/TASKFLOW-CURRICULUM.pdf`. See `docs/TASKFLOW-CURRICULUM.md` for a navigation summary.
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-23
 
 ## Current position
 
-- **Current phase:** Phase 5 — Observability and error handling.
-- **Current working unit:** Phase 4 study/revision before beginning Phase 5.
+- **Current phase:** Phase 6 — Caching, domain events and background jobs.
+- **Current working unit:** Phase 6 Checkpoint 2 (CacheService and project statistics), implemented and locally tested on `phase6/checkpoint-2-cache-service` (branched from the Checkpoint 1 commit `34e0944`); not demonstrated or signed off. Phase 5 implementation is merged into `main` (PRs #20–#21) and recorded as not signed off in its checkpoint section below.
 - **Current status:** Phase 4 Checkpoints 1–7 are merged into `main` (PRs #14–#19; final merge commit `c4c9562`). The final verification report records AC4.1–AC4.11 as demonstrated. The final merge's GitHub Actions CI run #81 completed successfully. The full local verification recorded 347 unit/integration tests and 74 E2E tests passing with PostgreSQL enabled, alongside format, lint, type-check, build, and diff checks. At the learner's explicit direction, Phase 4 is considered **signed off** and Phase 5 is the next phase. The learner will complete the Phase 4 viva with their mentor at their own timing; this is deferred and is not a blocker to proceeding. Phase 3 remains separately recorded as not formally signed off; the learner previously authorized progression to Phase 4 without retroactively signing off Phase 3.
 - **Current focus:** Study and understand the completed Phase 4 implementation, architecture, security decisions, and trade-offs before starting new Phase 5 implementation.
 - **Next action:** Phase 4 revision with ChatGPT, then Phase 5 kickoff — structured logging, correlation IDs, error envelope, interceptors, and exception handling.
@@ -39,7 +39,7 @@ Do not collapse these states into a single "done" label.
 | Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 and transaction checkpoint implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. Checkpoint 1 adds a narrow `UnitOfWork` transaction boundary, pessimistic project-row locking, atomic task-number allocation, atomic project deletion, and concurrency/rollback coverage. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Keyset pagination and bulk task creation are implemented; AC3.4 execution, N+1 query-count capture, EXPLAIN/index capture, and full acceptance demonstration remain outstanding. |
 | Phase 4 — Authentication and authorization                          | **Signed off (learner-directed)** | Checkpoints 1–7 merged into `main`; AC4.1–AC4.11 demonstrated in `docs/phase4-final-verification.md`; final merge PR #19 (`c4c9562`) and hosted CI run #81 passed. The learner has explicitly declared Phase 4 signed off. Mentor viva is deferred to the learner's own timing and is not blocking progression to Phase 5. |
 | Phase 5 — Observability and error handling                          | **Next — not started**                                                                                         | Phase 4 is signed off by the learner. Begin Phase 5 only after the learner has finished studying/revising Phase 4 and explicitly starts the Phase 5 kickoff.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Phase 6 — Caching, domain events and background jobs                | Not started                                                                                                    | Depends on Phase 5 sign-off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Phase 6 — Caching, domain events and background jobs | In progress — Checkpoints 1–2 implemented and locally tested; not demonstrated | Checkpoint 2 adds CacheService (cache-aside over Checkpoint 1 Redis) and the project statistics endpoint with PostgreSQL FILTER aggregation, tenant-scoped keys, and the X-Cache header. Invalidation, single-flight, jitter, comprehensive fail-open, BullMQ, and Redis rate limiting remain later checkpoints. Phase 5 remains not signed off (see below). |
 | Phase 7 — Automated testing and production readiness                | Not started                                                                                                    | Depends on Phase 6 sign-off. Resolve the curriculum's Jest examples vs repository's current Vitest setup at kickoff.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Completed working unit — Phase 2 Lab 2
@@ -131,7 +131,7 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 | Phase 3 | In progress; Labs 1–3 and transaction checkpoint implemented and tested, but AC3.1–AC3.9 are not demonstrated | Local checks passed 2026-12-04; hosted CI not recorded                                                            | —                                                                  | —                                                          |
 | Phase 4 | AC4.1–AC4.11 demonstrated (see `docs/phase4-final-verification.md`)                                           | Hosted CI run #81 passed (final merge)                                                                            | Deferred to learner's own timing (not passed)                      | Signed off at learner's explicit direction                 |
 | Phase 5 | Implemented and locally tested; criteria evidence in progress on `phase5-observability` (not demonstrated)    | Not yet run on PR                                                                                                 | Not taken                                                          | —                                                          |
-| Phase 6 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
+| Phase 6 | Checkpoints 1–2 implemented and locally tested (2026-12-23); no criteria demonstrated yet | — | — | — |
 | Phase 7 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
 
 ### Temporary progression authorization
@@ -863,3 +863,68 @@ production interceptors (it does not cancel handler/DB work).
   on the PR, and the Phase 5 viva (V5.1–V5.10) remain outstanding.
 - `SERVICE_UNAVAILABLE` (503) is catalogued with no throw site (no
   current path represents a dependency being unavailable).
+
+## Checkpoint — Phase 6 Checkpoint 1: Redis infrastructure and configuration (2026-12-23)
+
+### Scope
+
+Infrastructure and configuration only, on `phase6/checkpoint-1-redis-infrastructure` (branched from latest `origin/main`, tracking its remote branch; changes left uncommitted for review). No CacheService, CacheKeys, statistics endpoint, cache-aside/invalidation, stampede protection, domain events/EventEmitter, BullMQ, notification workers/jobs, EmailSender, notification log, Redis-backed rate limiting, schema, authentication, or API-response changes. The in-memory `@nestjs/throttler` limiter is unchanged. Full detail: `docs/phase6-checkpoint-1.md`.
+
+### Implemented
+
+- `compose.yaml`: separate `redis-cache` (`redis:7.4-alpine`, host 6379, `allkeys-lru`, no volume — cache data is disposable) and `redis-queue` (`redis:7.4-alpine`, host 6380, `noeviction`, append-only on the `taskflow-redis-queue-data` named volume) services with distinct container names and `redis-cli ping` healthchecks. Separate instances are required because `maxmemory-policy` is per-instance: cache must evict, queue must never silently evict jobs.
+- `src/config/env.validation.ts`: required `REDIS_URL` / `QUEUE_REDIS_URL` (`redis://`/`rediss://` with hostname, values redacted in errors like `DATABASE_URL`), plus `CACHE_TTL_SECONDS` (default 60), `QUEUE_ATTEMPTS` (default 5), and `QUEUE_BACKOFF_MS` (default 2000), each an integer ≥ 1. `.env.example` updated to match.
+- `src/redis/` (`redis.constants.ts`, `redis.types.ts`, `redis.module.ts`): `RedisModule` creates two lazy ioredis clients (`ioredis@5.11.1`, the only new dependency) behind `CACHE_REDIS_CLIENT` / `QUEUE_REDIS_CLIENT` tokens from validated `ConfigService` values. Options verified against the installed types: `lazyConnect` (startup never blocks on Redis), `connectTimeout`/`commandTimeout` 5s, `maxRetriesPerRequest` 3, bounded retry strategy (≤5 attempts), connection names. `RedisLifecycleService` logs connection errors by role and error code only (never URLs) and closes both clients on module destroy (graceful `quit` when connected, `disconnect` otherwise). The module exports only the two tokens for future Cache/Queues modules (C6.1); no feature service injects them and there are no module-level singletons. `AppModule` imports `RedisModule`.
+- Tests: Phase 6 cases in `src/config/env.validation.spec.ts` (missing/invalid/malformed URLs for both variables, valid `redis://`/`rediss://`, all defaults and below-minimum rejections, Redis credential redaction), `src/redis/redis.module.spec.ts` (factory options, bounded retries, lifecycle quit/disconnect/fallback, sanitized error logging, distinct providers closing on module destroy), and opt-in `test/redis.integration.spec.ts` (skipped unless both `REDIS_INTEGRATION_TEST_URL` and `QUEUE_REDIS_INTEGRATION_TEST_URL` are set). `test/setup-env.ts` gained lazy placeholder URLs so fast suites need no Redis server.
+- Docs: `README.md` "Local Redis (Phase 6)" section, `docs/phase6-checkpoint-1.md`, and this entry.
+
+### Verification (actually run, 2026-12-23)
+
+- `npm run type-check`, `npm run lint`, `npm run format:check`, `npm run build`: pass.
+- `npm test`: pass (39 files passed, 7 skipped; 332 tests passed, 53 skipped). `npm run test:e2e`: pass (12 files passed, 1 skipped; 74 tests passed, 18 skipped).
+- `docker compose config` lists `postgres`, `redis-cache`, `redis-queue`; `docker compose up -d redis-cache redis-queue` reached `healthy` for both; `CONFIG GET maxmemory-policy` returned `allkeys-lru` (cache) and `noeviction` (queue); both answered `PONG`.
+- Opt-in integration test with both test URLs set: 1 passed (PING and policy read-back through the Nest providers; both clients reach `end` after module close).
+- Compiled boot drill (`node dist/main.js`): Nest started and served HTTP (404 envelope for the nonexistent `/api/v1/health` route). Missing-`REDIS_URL` drill: exit 1 with redacted configuration errors.
+
+### Not done / not claimed
+
+- Checkpoint 1 is **implemented and locally tested only**: no Phase 6 acceptance criterion is marked demonstrated, and neither the checkpoint nor Phase 6 is signed off. No viva taken.
+- Existing local `.env` files must add `REDIS_URL` and `QUEUE_REDIS_URL` (`.env.example` updated; git-ignored `.env` untouched).
+- The cache instance sets no `maxmemory` ceiling yet, so `allkeys-lru` engages only under configured memory pressure; the budget belongs to the caching checkpoint.
+- Phase 5 remains **not signed off** (see its section above); this checkpoint proceeded at explicit learner instruction.
+- Host Node is v26 while `.nvmrc` pins 24.14.0; all checks above passed on the host Node. Unrelated; left unchanged.
+
+### Next action
+
+Learner reviews the uncommitted changes on `phase6/checkpoint-1-redis-infrastructure` (suggested commit: `feat(phase-6): add Redis infrastructure`), updates the local `.env`, and explicitly authorizes Checkpoint 2 before any caching work begins.
+
+## Checkpoint — Phase 6 Checkpoint 2: CacheService and project statistics (2026-12-23)
+
+### Scope
+
+Cache-aside caching for one resource plus PostgreSQL aggregation, on `phase6/checkpoint-2-cache-service` (branched from Checkpoint 1 commit `34e0944`; changes left uncommitted for review). No invalidation on mutations, event-driven invalidation, single-flight, distributed locking, TTL jitter, comprehensive Redis failure/timeout handling, stampede protection, BullMQ/workers/notifications, or Redis-backed rate limiting. Full detail: `docs/phase6-checkpoint-2.md`.
+
+### Implemented
+
+- `src/cache/` — `CacheModule` (imports Checkpoint 1 `RedisModule`, exports only `CacheService`, reuses the existing `CACHE_REDIS_CLIENT`), `CacheService.getOrSet` (HIT without running the loader; MISS runs loader, stores JSON with `EX` TTL; corrupt entries treated as misses; `undefined`/unserialisable results never stored; invalid TTL/key rejected with `RangeError`; minimal `BYPASS` when the Redis read throws) and `del(...keys)`, plus centralised `CacheKeys.projectStatistics` producing `project-stats:v1:{orgId}:{projectId}`.
+- `GET /api/v1/projects/:projectId/stats` in `ProjectsController`/`ProjectsService`: verified-token org only; database ownership check via the existing org-scoped `ProjectsRepository.findById` runs before any cache access on every request (cross-tenant or missing project → existing 404, no cache read, no `X-Cache` header); TTL from validated `CACHE_TTL_SECONDS` via `ConfigService`; controller sets `X-Cache` from the returned status (never hardcoded) and returns the bare statistics DTO (`totalTasks`, `todo`, `inProgress`, `inReview`, `done` mapped from the existing `TASK_STATUSES`).
+- `TasksRepository.getProjectStatistics` with PostgreSQL conditional aggregation (`COUNT(*) FILTER (WHERE status = …)`, statuses bound as parameters, `CAST AS int` + defensive numeric conversion, both org and project predicates) — no task rows are loaded or counted in application memory; the in-memory repository implements the same contract for fast tests. Empty projects return all-zero counts.
+- Tests/docs: `src/cache/cache.service.spec.ts`, `src/cache/cache-keys.spec.ts`, statistics cases in `src/projects/projects.service.spec.ts`, `test/phase6-project-statistics.e2e-spec.ts` (fast, fake Redis via `test/support/fake-cache-redis.ts` wired in `test/test-app.ts`), opt-in `test/project-statistics.integration.spec.ts` (PostgreSQL-gated like the other repository suites), `docs/phase6-checkpoint-2.md`, `docs/http/phase6.http`, README statistics-cache section. No new dependencies; no schema changes.
+
+### Verification (actually run, 2026-12-23)
+
+- `npm run type-check`, `npm run lint`, `npm run format:check`, `npm run build`: pass.
+- `npm test`: pass (41 files passed, 8 skipped; 352 tests passed, 56 skipped). `npm run test:e2e`: pass (13 files passed, 1 skipped; 78 tests passed, 18 skipped), including MISS→HIT with the stored tenant key verified and cross-tenant 404 against a warm cache.
+- Opt-in PostgreSQL integration (`DATABASE_TEST_URL` pointing at `taskflow_test`, serial): 3 passed — per-status aggregate counts, all-zero empty project, org+project scoping.
+- Fast suites use the fake cache Redis client; no real Redis was required for this checkpoint's checks.
+
+### Not done / not claimed
+
+- Checkpoint 2 is **implemented and locally tested only**: no Phase 6 acceptance criterion is marked demonstrated, and neither the checkpoint nor Phase 6 is signed off. No viva taken.
+- Statistics can be stale for up to `CACHE_TTL_SECONDS` after mutations (invalidation is Checkpoint 3), concurrent misses can stampede the loader, and the `BYPASS` path has no timeout/circuit behaviour yet (all Checkpoint 3 scope).
+- Every stats request pays one indexed ownership read, including hits — deliberate, so a cache hit never bypasses tenant authorisation.
+- Phase 5 remains **not signed off**.
+
+### Next action
+
+Learner reviews the uncommitted changes on `phase6/checkpoint-2-cache-service` and explicitly authorizes Checkpoint 3 (invalidation, stampede protection, TTL jitter, comprehensive fail-open) before any of that work begins.

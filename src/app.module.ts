@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
+import { RedisModule } from './redis/redis.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -50,6 +51,10 @@ import {
     }),
     RequestContextModule,
     DatabaseModule,
+    // Redis infrastructure only (Phase 6 Checkpoint 1): lazy clients,
+    // no cache/queue behaviour yet. The in-memory throttler above is
+    // deliberately unchanged in this checkpoint.
+    RedisModule,
     AuthModule,
     UsersModule,
     ProjectsModule,

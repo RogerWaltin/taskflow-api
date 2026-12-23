@@ -10,7 +10,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -37,6 +39,7 @@ import { ParseSortPipe } from '../common/pipes/parse-sort.pipe.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import { ProjectFiltersDto } from './dto/project-filters.dto.js';
 import { ProjectResponseDto } from './dto/project-response.dto.js';
+import { ProjectStatisticsResponseDto } from './dto/project-statistics-response.dto.js';
 import { UpdateProjectDto } from './dto/update-project.dto.js';
 import { ProjectsService } from './projects.service.js';
 import {
@@ -118,6 +121,29 @@ export class ProjectsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ): Promise<ProjectResponseDto> {
     return this.projectsService.fetchOne(user.org, id);
+  }
+
+  @Get(':id/stats')
+  @ApiOperation({
+    summary: 'Get project task statistics',
+    description:
+      "Aggregate task counts per status for one project in the caller's organization, served through the cache (`X-Cache` reports HIT, MISS, or BYPASS).",
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: ProjectStatisticsResponseDto })
+  @ApiBadRequestResponse({ description: 'The project ID is not a UUIDv4.' })
+  @ApiNotFoundResponse({
+    description: 'Project not found in this organization.',
+  })
+  async fetchProjectStatistics(
+    @CurrentUser() user: AccessTokenPayload,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ProjectStatisticsResponseDto> {
+    const { statistics, cacheStatus } =
+      await this.projectsService.fetchProjectStatistics(user.org, id);
+    response.setHeader('X-Cache', cacheStatus);
+    return statistics;
   }
 
   @Roles(UserRole.ADMIN, UserRole.MANAGER)

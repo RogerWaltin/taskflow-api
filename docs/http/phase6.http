@@ -1,0 +1,17 @@
+@baseUrl = http://localhost:3000/api/v1
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.replace-with-a-real-access-token
+@projectId = 00000000-0000-4000-8000-000000000000
+
+### Phase 6 Checkpoint 2 — project statistics (cache-aside)
+# First request after a cold cache: X-Cache: MISS.
+# Repeat within CACHE_TTL_SECONDS: X-Cache: HIT, same body.
+# Statistics become stale after task mutations until the TTL expires
+# (cache invalidation arrives in Checkpoint 3).
+GET {{baseUrl}}/projects/{{projectId}}/stats
+Authorization: Bearer {{token}}
+
+### Project statistics for another organization's project -> 404
+# Ownership is verified in the database before the cache is consulted,
+# so a warm cache in the owning organization never leaks counts here.
+GET {{baseUrl}}/projects/{{projectId}}/stats
+Authorization: Bearer {{token}}

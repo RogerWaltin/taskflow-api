@@ -9,6 +9,11 @@ import {
   createFakePinoLogger,
 } from '../../test/support/fake-pino-logger.js';
 import type { Project } from './projects.types.js';
+import { CacheKeys } from '../cache/cache-keys.js';
+import type { CacheService } from '../cache/cache.service.js';
+import type { ConfigService } from '@nestjs/config';
+import type { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
+import type { ProjectStatistics } from '../tasks/tasks.types.js';
 
 describe('ProjectsService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -38,6 +43,9 @@ describe('ProjectsService', () => {
   };
   let transactionTasks: { deleteByProject: ReturnType<typeof vi.fn> };
   let unitOfWork: { run: ReturnType<typeof vi.fn> };
+  let tasksRepository: { getProjectStatistics: ReturnType<typeof vi.fn> };
+  let cacheService: { getOrSet: ReturnType<typeof vi.fn> };
+  let configService: { getOrThrow: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     projectsRepository = {
@@ -57,9 +65,25 @@ describe('ProjectsService', () => {
         work({ projects: transactionProjects, tasks: transactionTasks }),
       ),
     };
+    tasksRepository = { getProjectStatistics: vi.fn() };
+    // Default fake cache executes the loader (a MISS), like the real
+    // CacheService does on an empty cache.
+    cacheService = {
+      getOrSet: vi.fn(
+        async (
+          _key: string,
+          _ttlSeconds: number,
+          loader: () => Promise<unknown>,
+        ) => ({ value: await loader(), status: 'MISS' as const }),
+      ),
+    };
+    configService = { getOrThrow: vi.fn().mockReturnValue(60) };
     service = new ProjectsService(
       projectsRepository as unknown as ProjectsRepository,
+      tasksRepository as unknown as TasksRepository,
       unitOfWork as unknown as UnitOfWork,
+      cacheService as unknown as CacheService,
+      configService as unknown as ConfigService,
       new RequestContextService(),
       asPinoLogger(createFakePinoLogger()),
     );
@@ -214,6 +238,100 @@ describe('ProjectsService', () => {
     ).rejects.toBeInstanceOf(NotFoundAppException);
     expect(transactionTasks.deleteByProject).not.toHaveBeenCalled();
     expect(transactionProjects.delete).not.toHaveBeenCalled();
+  });
+
+  describe('fetchProjectStatistics', () => {
+    const statistics: ProjectStatistics = {
+      totalTasks: 4,
+      todo: 1,
+      inProgress: 1,
+      inReview: 1,
+      done: 1,
+    };
+
+    it('verifies ownership, then loads through the cache-aside loader with the tenant key and configured TTL', async () => {
+      projectsRepository.findById.mockResolvedValue(project);
+      tasksRepository.getProjectStatistics.mockResolvedValue(statistics);
+
+      const result = await service.fetchProjectStatistics(orgId, projectId);
+
+      expect(projectsRepository.findById).toHaveBeenCalledWith(
+        orgId,
+        projectId,
+      );
+      expect(tasksRepository.getProjectStatistics).toHaveBeenCalledWith(
+        orgId,
+        projectId,
+      );
+      expect(cacheService.getOrSet).toHaveBeenCalledWith(
+        CacheKeys.projectStatistics(orgId, projectId),
+        60,
+        expect.any(Function),
+      );
+      expect(configService.getOrThrow).toHaveBeenCalledWith(
+        'CACHE_TTL_SECONDS',
+      );
+      expect(result).toEqual({
+        statistics: {
+          totalTasks: 4,
+          todo: 1,
+          inProgress: 1,
+          inReview: 1,
+          done: 1,
+        },
+        cacheStatus: 'MISS',
+      });
+    });
+
+    it('still verifies ownership before a cache HIT and does not run the aggregation loader', async () => {
+      projectsRepository.findById.mockResolvedValue(project);
+      cacheService.getOrSet.mockResolvedValue({
+        value: statistics,
+        status: 'HIT',
+      });
+
+      const result = await service.fetchProjectStatistics(orgId, projectId);
+
+      // The database ownership check runs even when the cache could
+      // answer, so a hit never bypasses tenant authorisation.
+      expect(projectsRepository.findById).toHaveBeenCalledWith(
+        orgId,
+        projectId,
+      );
+      expect(tasksRepository.getProjectStatistics).not.toHaveBeenCalled();
+      expect(result.cacheStatus).toBe('HIT');
+      expect(result.statistics.totalTasks).toBe(4);
+    });
+
+    it('throws 404 for a cross-tenant project without consulting the cache or the aggregate', async () => {
+      projectsRepository.findById.mockResolvedValue(null);
+
+      await expect(
+        service.fetchProjectStatistics(orgId, projectId),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(cacheService.getOrSet).not.toHaveBeenCalled();
+      expect(tasksRepository.getProjectStatistics).not.toHaveBeenCalled();
+    });
+
+    it('uses a different cache key for a different organisation', async () => {
+      const otherOrgId = '22222222-2222-4222-8222-222222222222';
+      projectsRepository.findById.mockResolvedValue({
+        ...project,
+        organizationId: otherOrgId,
+      });
+      tasksRepository.getProjectStatistics.mockResolvedValue(statistics);
+
+      await service.fetchProjectStatistics(otherOrgId, projectId);
+
+      expect(cacheService.getOrSet).toHaveBeenCalledWith(
+        CacheKeys.projectStatistics(otherOrgId, projectId),
+        60,
+        expect.any(Function),
+      );
+      expect(CacheKeys.projectStatistics(otherOrgId, projectId)).not.toBe(
+        CacheKeys.projectStatistics(orgId, projectId),
+      );
+    });
   });
 
   it('throws when the project disappears before deletion', async () => {
