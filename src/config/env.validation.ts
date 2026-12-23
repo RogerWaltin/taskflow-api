@@ -35,6 +35,29 @@ class EnvironmentVariables {
   @IsNotEmpty()
   DATABASE_URL: string;
 
+  @IsString()
+  @IsNotEmpty()
+  REDIS_URL: string;
+
+  @IsString()
+  @IsNotEmpty()
+  QUEUE_REDIS_URL: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  CACHE_TTL_SECONDS = 60;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  QUEUE_ATTEMPTS = 5;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  QUEUE_BACKOFF_MS = 2000;
+
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -114,6 +137,19 @@ export function diagnosticsEnabled(
   );
 }
 
+function isRedisConnectionUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+
+    return (
+      (url.protocol === 'redis:' || url.protocol === 'rediss:') &&
+      url.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isPostgresConnectionUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -142,6 +178,8 @@ export function validateEnvironment(
     Object.values(error.constraints ?? {}).map((message) => {
       const received = [
         'DATABASE_URL',
+        'REDIS_URL',
+        'QUEUE_REDIS_URL',
         'JWT_ACCESS_SECRET',
         'JWT_REFRESH_SECRET',
       ].includes(error.property)
@@ -159,6 +197,26 @@ export function validateEnvironment(
   ) {
     messages.push(
       'DATABASE_URL: must be a valid PostgreSQL connection URL (for example, postgresql://user:password@localhost:5432/database)',
+    );
+  }
+
+  if (
+    typeof validatedConfig.REDIS_URL === 'string' &&
+    validatedConfig.REDIS_URL.length > 0 &&
+    !isRedisConnectionUrl(validatedConfig.REDIS_URL)
+  ) {
+    messages.push(
+      'REDIS_URL: must be a valid Redis connection URL (for example, redis://localhost:6379)',
+    );
+  }
+
+  if (
+    typeof validatedConfig.QUEUE_REDIS_URL === 'string' &&
+    validatedConfig.QUEUE_REDIS_URL.length > 0 &&
+    !isRedisConnectionUrl(validatedConfig.QUEUE_REDIS_URL)
+  ) {
+    messages.push(
+      'QUEUE_REDIS_URL: must be a valid Redis connection URL (for example, redis://localhost:6380)',
     );
   }
 

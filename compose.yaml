@@ -20,5 +20,48 @@ services:
       retries: 10
       start_period: 10s
 
+  # Cache Redis: disposable data rebuilt from PostgreSQL if lost, so it
+  # has no volume and no append-only log. One Redis instance holds one
+  # maxmemory-policy, which is why cache and queue cannot share one
+  # instance: cache needs eviction (allkeys-lru), queue must never
+  # silently evict jobs (noeviction).
+  redis-cache:
+    image: redis:7.4-alpine
+    container_name: taskflow-redis-cache
+    command: ['redis-server', '--maxmemory-policy', 'allkeys-lru']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  # Queue Redis: jobs must survive restarts and must never be evicted,
+  # hence noeviction, append-only persistence, and a named volume.
+  redis-queue:
+    image: redis:7.4-alpine
+    container_name: taskflow-redis-queue
+    command:
+      [
+        'redis-server',
+        '--maxmemory-policy',
+        'noeviction',
+        '--appendonly',
+        'yes',
+      ]
+    ports:
+      - '${QUEUE_REDIS_PORT:-6380}:6379'
+    volumes:
+      - taskflow-redis-queue-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
 volumes:
   taskflow-postgres-data:
+  taskflow-redis-queue-data:
