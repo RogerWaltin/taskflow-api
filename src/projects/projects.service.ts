@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from 'eventemitter2';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+
+import { DomainEvents } from '../events/domain-events.constants.js';
+import type { DomainEventName } from '../events/domain-events.constants.js';
+import type { DomainEventPayloads } from '../events/domain-events.types.js';
 
 import { NotFoundAppException } from '../common/errors/app.exception.js';
 import { RequestContextService } from '../common/observability/request-context.js';
@@ -45,9 +50,36 @@ export class ProjectsService {
     private readonly cacheService: CacheService,
     private readonly configService: ConfigService,
     private readonly requestContext: RequestContextService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectPinoLogger(ProjectsService.name)
     private readonly logger: PinoLogger,
   ) {}
+
+  /**
+   * Publishes a domain event after its database operation has
+   * succeeded (for deletion: after `UnitOfWork.run` resolves, i.e.
+   * after commit — never from inside the transaction callback).
+   * Listener failures are logged and swallowed here as a second
+   * line of defence (listeners also guard themselves) so an
+   * already-successful operation can never fail because of one.
+   */
+  private emitDomainEvent<E extends DomainEventName>(
+    event: E,
+    payload: DomainEventPayloads[E],
+  ): void {
+    try {
+      this.eventEmitter.emit(event, payload);
+    } catch (error) {
+      this.logger.warn(
+        {
+          event,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          errorMessage: error instanceof Error ? error.message : undefined,
+        },
+        'domain event listener failed',
+      );
+    }
+  }
 
   async fetchProjects(
     orgId: string,
@@ -132,17 +164,38 @@ export class ProjectsService {
     id: string,
     patch: ProjectUpdate,
   ): Promise<ProjectResponseDto> {
+    // Only a status patch can archive the project; read the current
+    // row first so the event fires on an actual transition, not on a
+    // redundant re-archive. A missing project still surfaces as the
+    // existing 404 from the update below.
+    const existing =
+      patch.status !== undefined
+        ? await this.projectsRepository.findById(orgId, id)
+        : null;
     const project = await this.projectsRepository.update(orgId, id, patch);
 
     if (!project) {
       throw new NotFoundAppException('Project not found');
     }
 
+    if (
+      existing &&
+      existing.status !== 'ARCHIVED' &&
+      project.status === 'ARCHIVED'
+    ) {
+      this.emitDomainEvent(DomainEvents.PROJECT_ARCHIVED, {
+        orgId,
+        requestId: this.requestContext.getRequestId(),
+        occurredAt: new Date().toISOString(),
+        projectId: id,
+      });
+    }
+
     return toProjectResponse(project);
   }
 
   async deleteProject(orgId: string, id: string): Promise<boolean> {
-    return this.unitOfWork.run(async ({ projects, tasks }) => {
+    const deleted = await this.unitOfWork.run(async ({ projects, tasks }) => {
       // Lock the project row so task creation cannot read the project between
       // the task cleanup and the project deletion.
       const project = await projects.findByIdForUpdate(orgId, id);
@@ -153,13 +206,22 @@ export class ProjectsService {
 
       await tasks.deleteByProject(orgId, id);
 
-      const deleted = await projects.delete(orgId, id);
+      const projectDeleted = await projects.delete(orgId, id);
 
-      if (!deleted) {
+      if (!projectDeleted) {
         throw new NotFoundAppException('Project not found');
       }
 
       return true;
     });
+
+    // The transaction has committed (`run` resolved): safe to publish.
+    this.emitDomainEvent(DomainEvents.PROJECT_DELETED, {
+      orgId,
+      requestId: this.requestContext.getRequestId(),
+      occurredAt: new Date().toISOString(),
+      projectId: id,
+    });
+    return deleted;
   }
 }

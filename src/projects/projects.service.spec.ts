@@ -14,6 +14,8 @@ import type { CacheService } from '../cache/cache.service.js';
 import type { ConfigService } from '@nestjs/config';
 import type { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
 import type { ProjectStatistics } from '../tasks/tasks.types.js';
+import { DomainEvents } from '../events/domain-events.constants.js';
+import type { EventEmitter2 } from 'eventemitter2';
 
 describe('ProjectsService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -46,6 +48,7 @@ describe('ProjectsService', () => {
   let tasksRepository: { getProjectStatistics: ReturnType<typeof vi.fn> };
   let cacheService: { getOrSet: ReturnType<typeof vi.fn> };
   let configService: { getOrThrow: ReturnType<typeof vi.fn> };
+  let eventEmitter: { emit: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     projectsRepository = {
@@ -78,6 +81,7 @@ describe('ProjectsService', () => {
       ),
     };
     configService = { getOrThrow: vi.fn().mockReturnValue(60) };
+    eventEmitter = { emit: vi.fn().mockReturnValue(true) };
     service = new ProjectsService(
       projectsRepository as unknown as ProjectsRepository,
       tasksRepository as unknown as TasksRepository,
@@ -85,6 +89,7 @@ describe('ProjectsService', () => {
       cacheService as unknown as CacheService,
       configService as unknown as ConfigService,
       new RequestContextService(),
+      eventEmitter as unknown as EventEmitter2,
       asPinoLogger(createFakePinoLogger()),
     );
   });
@@ -229,6 +234,82 @@ describe('ProjectsService', () => {
       transactionTasks.deleteByProject.mock.invocationCallOrder[0],
     ).toBeLessThan(transactionProjects.delete.mock.invocationCallOrder[0]);
     expect(projectsRepository.delete).not.toHaveBeenCalled();
+    // Deletion committed: project.deleted published afterwards.
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      DomainEvents.PROJECT_DELETED,
+      expect.objectContaining({ orgId, projectId }),
+    );
+    expect(eventEmitter.emit.mock.invocationCallOrder[0]).toBeGreaterThan(
+      transactionProjects.delete.mock.invocationCallOrder[0],
+    );
+  });
+
+  // Phase 6 Checkpoint 4: domain-event emission rules.
+
+  describe('domain events', () => {
+    it('emits project.archived only on an actual transition to ARCHIVED', async () => {
+      projectsRepository.findById.mockResolvedValue(project);
+      projectsRepository.update.mockResolvedValue({
+        ...project,
+        status: 'ARCHIVED',
+      });
+
+      await service.updateProject(orgId, projectId, { status: 'ARCHIVED' });
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        DomainEvents.PROJECT_ARCHIVED,
+        expect.objectContaining({
+          orgId,
+          projectId,
+          occurredAt: expect.any(String),
+        }),
+      );
+    });
+
+    it('does not emit project.archived when re-archiving an archived project', async () => {
+      projectsRepository.findById.mockResolvedValue({
+        ...project,
+        status: 'ARCHIVED',
+      });
+      projectsRepository.update.mockResolvedValue({
+        ...project,
+        status: 'ARCHIVED',
+      });
+
+      await service.updateProject(orgId, projectId, { status: 'ARCHIVED' });
+
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('does not emit project.archived for non-status updates', async () => {
+      projectsRepository.update.mockResolvedValue({
+        ...project,
+        name: 'Renamed',
+      });
+
+      await service.updateProject(orgId, projectId, { name: 'Renamed' });
+
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits nothing when archiving fails', async () => {
+      projectsRepository.findById.mockResolvedValue(project);
+      projectsRepository.update.mockResolvedValue(null);
+
+      await expect(
+        service.updateProject(orgId, projectId, { status: 'ARCHIVED' }),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits nothing when project deletion fails inside the transaction', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(null);
+
+      await expect(
+        service.deleteProject(orgId, projectId),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
   });
 
   it('throws and does not delete tasks when the project does not exist', async () => {

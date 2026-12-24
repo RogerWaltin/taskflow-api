@@ -101,9 +101,11 @@ Redis instance under `project-stats:v1:{orgId}:{projectId}` for
 `CACHE_TTL_SECONDS` (default 60), and the `X-Cache` response header reports
 `HIT`, `MISS`, or `BYPASS`. Project ownership is verified in the database on
 every request before the cache is consulted, so another organization's
-project returns 404 even when its statistics are cached. Cache invalidation
-on mutations arrives in a later checkpoint, so counts can be stale for up
-to the TTL. See `docs/phase6-checkpoint-2.md`.
+project returns 404 even when its statistics are cached. Domain events
+(Phase 6 Checkpoint 4) invalidate the entry on task/project mutations via
+`CacheInvalidationListener`, so counts are dropped immediately on writes
+and rebuilt on the next read. See `docs/phase6-checkpoint-2.md` and
+`docs/phase6-checkpoint-4.md`.
 
 ## Database migrations and seed data
 

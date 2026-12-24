@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LoggerModule } from 'nestjs-pino';
 
 import { AppController } from './app.controller.js';
@@ -49,6 +50,11 @@ import {
         },
       ],
     }),
+    // Domain events (Phase 6 Checkpoint 4): synchronous in-process
+    // pub/sub. Services emit after successful commits; listeners
+    // (cache invalidation today, notifications in a later checkpoint)
+    // must never fail the originating operation.
+    EventEmitterModule.forRoot({ global: true }),
     RequestContextModule,
     DatabaseModule,
     // Redis infrastructure only (Phase 6 Checkpoint 1): lazy clients,
