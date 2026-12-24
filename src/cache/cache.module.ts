@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { RedisModule } from '../redis/redis.module.js';
+import { CacheInvalidationListener } from './cache-invalidation.listener.js';
 import { CacheService } from './cache.service.js';
 
 /**
@@ -10,7 +11,7 @@ import { CacheService } from './cache.service.js';
  */
 @Module({
   imports: [RedisModule],
-  providers: [CacheService],
+  providers: [CacheService, CacheInvalidationListener],
   exports: [CacheService],
 })
 export class CacheModule {}

@@ -124,17 +124,32 @@ describe('Phase 6 project statistics (e2e)', () => {
     const cacheKey = CacheKeys.projectStatistics(orgId, projectId);
     expect(cacheRedis.peek(cacheKey)).toBe(JSON.stringify(first.body));
 
-    // Mutating tasks after the MISS proves the second response comes
-    // from the cache (no invalidation in this checkpoint) — and the
-    // loader does not run again.
+    // Mutating tasks after the MISS publishes task events; the cache
+    // invalidation listener (Phase 6 Checkpoint 4) drops the stale
+    // entry, so the next read is a fresh MISS with updated counts …
     await taskInStatus(projectId, 'late task', 'TODO');
     const second = await api()
       .get(`/api/v1/projects/${projectId}/stats`)
       .set('Authorization', authorization)
       .expect(200);
 
-    expect(second.body).toEqual(first.body);
-    expect(second.headers['x-cache']).toBe('HIT');
+    expect(second.body).toEqual({
+      totalTasks: 6,
+      todo: 3,
+      inProgress: 1,
+      inReview: 1,
+      done: 1,
+    });
+    expect(second.headers['x-cache']).toBe('MISS');
+
+    // … and an immediate repeat is served from the cache again.
+    const third = await api()
+      .get(`/api/v1/projects/${projectId}/stats`)
+      .set('Authorization', authorization)
+      .expect(200);
+
+    expect(third.body).toEqual(second.body);
+    expect(third.headers['x-cache']).toBe('HIT');
   });
 
   it('does not leak cached statistics across organisations', async () => {

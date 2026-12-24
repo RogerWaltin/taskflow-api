@@ -18,6 +18,8 @@ import {
 import { UnitOfWork } from '../database/unit-of-work.js';
 import type { Task, TaskPatch } from './tasks.types.js';
 import type { Project } from '../projects/projects.types.js';
+import { DomainEvents } from '../events/domain-events.constants.js';
+import type { EventEmitter2 } from 'eventemitter2';
 
 describe('TasksService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -72,6 +74,8 @@ describe('TasksService', () => {
   let unitOfWork: {
     run: ReturnType<typeof vi.fn>;
   };
+  let eventEmitter: { emit: ReturnType<typeof vi.fn> };
+  let fakeLogger: ReturnType<typeof createFakePinoLogger>;
 
   beforeEach(() => {
     repo = {
@@ -95,13 +99,16 @@ describe('TasksService', () => {
         work({ projects: transactionProjects, tasks: repo, users }),
       ),
     };
+    eventEmitter = { emit: vi.fn().mockReturnValue(true) };
+    fakeLogger = createFakePinoLogger();
     service = new TasksService(
       repo as unknown as TasksRepository,
       projects as unknown as ProjectsService,
       unitOfWork as unknown as UnitOfWork,
       users as unknown as UsersRepository,
       new RequestContextService(),
-      asPinoLogger(createFakePinoLogger()),
+      eventEmitter as unknown as EventEmitter2,
+      asPinoLogger(fakeLogger),
     );
   });
 
@@ -879,5 +886,216 @@ describe('TasksService', () => {
       1,
       expect.objectContaining({ createdById: creatorId }),
     );
+  });
+
+  // Phase 6 Checkpoint 4: domain-event emission rules.
+
+  describe('domain events', () => {
+    const assigneeId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+    function emittedPayloads(event: string): unknown[] {
+      return eventEmitter.emit.mock.calls
+        .filter(([name]) => name === event)
+        .map(([, payload]) => payload);
+    }
+
+    it('emits task.created with the committed task fact after creation', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.create.mockResolvedValue(task);
+      transactionProjects.update.mockResolvedValue({
+        ...project,
+        nextTaskNumber: 2,
+      });
+
+      await service.createTask(orgId, projectId, { title: 'T' }, creatorId);
+
+      expect(emittedPayloads(DomainEvents.TASK_CREATED)).toEqual([
+        expect.objectContaining({
+          orgId,
+          taskId,
+          projectId,
+          createdById: creatorId,
+          occurredAt: expect.any(String),
+        }),
+      ]);
+      const [payload] = emittedPayloads(DomainEvents.TASK_CREATED) as [
+        { occurredAt: string },
+      ];
+      expect(Number.isNaN(Date.parse(payload.occurredAt))).toBe(false);
+    });
+
+    it('emits nothing when creation fails inside the transaction', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.create.mockResolvedValue(task);
+      // The counter update fails after the insert: the transaction
+      // rolls back, so no fact may be published.
+      transactionProjects.update.mockResolvedValue(null);
+
+      await expect(
+        service.createTask(orgId, projectId, { title: 'T' }, creatorId),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits one task.created per task only after the bulk transaction succeeds', async () => {
+      const secondTask: Task = {
+        ...task,
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        number: 2,
+      };
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.bulkCreate.mockResolvedValue([task, secondTask]);
+      transactionProjects.update.mockResolvedValue({
+        ...project,
+        nextTaskNumber: 3,
+      });
+
+      await service.bulkCreateTasks(
+        orgId,
+        projectId,
+        [{ title: 'One' }, { title: 'Two' }],
+        creatorId,
+      );
+
+      const payloads = emittedPayloads(DomainEvents.TASK_CREATED) as {
+        taskId: string;
+      }[];
+      expect(payloads.map((p) => p.taskId)).toEqual([
+        taskId,
+        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      ]);
+      // Emission happens after the unit-of-work run has resolved.
+      expect(eventEmitter.emit.mock.invocationCallOrder[0]).toBeGreaterThan(
+        unitOfWork.run.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('emits nothing when the bulk transaction fails', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.bulkCreate.mockRejectedValue(new Error('insert failed'));
+
+      await expect(
+        service.bulkCreateTasks(
+          orgId,
+          projectId,
+          [{ title: 'One' }],
+          creatorId,
+        ),
+      ).rejects.toThrow('insert failed');
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits task.updated with before/after changes and task.assigned on assignment', async () => {
+      repo.findById.mockResolvedValue(task);
+      projects.getProjectForTask.mockResolvedValue(project);
+      repo.update.mockResolvedValue({
+        ...task,
+        status: 'IN_PROGRESS',
+        assigneeId,
+      });
+
+      await service.updateTask(
+        orgId,
+        taskId,
+        { status: 'IN_PROGRESS', assigneeId },
+        adminActor,
+      );
+
+      expect(emittedPayloads(DomainEvents.TASK_UPDATED)).toEqual([
+        expect.objectContaining({
+          orgId,
+          taskId,
+          projectId,
+          changes: {
+            status: { from: 'TODO', to: 'IN_PROGRESS' },
+            assigneeId: { from: null, to: assigneeId },
+          },
+        }),
+      ]);
+      expect(emittedPayloads(DomainEvents.TASK_ASSIGNED)).toEqual([
+        expect.objectContaining({
+          orgId,
+          taskId,
+          assigneeId,
+          assignedById: adminActor.id,
+        }),
+      ]);
+    });
+
+    it('emits task.updated but not task.assigned when the task is unassigned', async () => {
+      const assignedTask: Task = { ...task, assigneeId };
+      repo.findById.mockResolvedValue(assignedTask);
+      projects.getProjectForTask.mockResolvedValue(project);
+      repo.update.mockResolvedValue({ ...assignedTask, assigneeId: null });
+
+      await service.updateTask(orgId, taskId, { assigneeId: null }, adminActor);
+
+      expect(emittedPayloads(DomainEvents.TASK_UPDATED)).toHaveLength(1);
+      expect(emittedPayloads(DomainEvents.TASK_ASSIGNED)).toHaveLength(0);
+    });
+
+    it('emits nothing for a no-op update', async () => {
+      repo.findById.mockResolvedValue(task);
+      projects.getProjectForTask.mockResolvedValue(project);
+
+      await service.updateTask(orgId, taskId, { status: 'TODO' }, adminActor);
+
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits nothing when the update write fails', async () => {
+      repo.findById.mockResolvedValue(task);
+      projects.getProjectForTask.mockResolvedValue(project);
+      repo.update.mockResolvedValue(null);
+
+      await expect(
+        service.updateTask(orgId, taskId, { title: 'New' }, adminActor),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits task.deleted only after a successful delete', async () => {
+      repo.findById.mockResolvedValue(task);
+      projects.getProjectForTask.mockResolvedValue(project);
+      repo.delete.mockResolvedValue(true);
+
+      await service.deleteTask(orgId, taskId, adminActor);
+
+      expect(emittedPayloads(DomainEvents.TASK_DELETED)).toEqual([
+        expect.objectContaining({ orgId, taskId, projectId }),
+      ]);
+    });
+
+    it('emits nothing when deletion fails', async () => {
+      repo.findById.mockResolvedValue(task);
+      projects.getProjectForTask.mockResolvedValue(project);
+      repo.delete.mockResolvedValue(false);
+
+      await expect(
+        service.deleteTask(orgId, taskId, adminActor),
+      ).rejects.toBeInstanceOf(NotFoundAppException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('does not fail a successful operation when a listener throws synchronously', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.create.mockResolvedValue(task);
+      transactionProjects.update.mockResolvedValue({
+        ...project,
+        nextTaskNumber: 2,
+      });
+      eventEmitter.emit.mockImplementation(() => {
+        throw new Error('listener exploded');
+      });
+
+      await expect(
+        service.createTask(orgId, projectId, { title: 'T' }, creatorId),
+      ).resolves.toMatchObject({ id: taskId });
+      expect(fakeLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: DomainEvents.TASK_CREATED }),
+        'domain event listener failed',
+      );
+    });
   });
 });

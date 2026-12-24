@@ -1,5 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from 'eventemitter2';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+
+import { DomainEvents } from '../events/domain-events.constants.js';
+import type { DomainEventName } from '../events/domain-events.constants.js';
+import type {
+  DomainEventPayloads,
+  TaskChanges,
+} from '../events/domain-events.types.js';
 
 import {
   AssigneeNotInOrganizationException,
@@ -57,9 +65,48 @@ export class TasksService {
     @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork,
     @Inject(UsersRepository) private readonly usersRepository: UsersRepository,
     private readonly requestContext: RequestContextService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectPinoLogger(TasksService.name)
     private readonly logger: PinoLogger,
   ) {}
+
+  /**
+   * Publishes a domain event after its database operation has
+   * succeeded (for transactional work: after `UnitOfWork.run`
+   * resolves, i.e. after commit — never from inside the callback).
+   * Listener failures are logged and swallowed here as a second
+   * line of defence (listeners also guard themselves) so an
+   * already-successful operation can never fail because of one.
+   */
+  private emitDomainEvent<E extends DomainEventName>(
+    event: E,
+    payload: DomainEventPayloads[E],
+  ): void {
+    try {
+      this.eventEmitter.emit(event, payload);
+    } catch (error) {
+      this.logger.warn(
+        {
+          event,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          errorMessage: error instanceof Error ? error.message : undefined,
+        },
+        'domain event listener failed',
+      );
+    }
+  }
+
+  private eventBase(orgId: string): {
+    orgId: string;
+    requestId: string | undefined;
+    occurredAt: string;
+  } {
+    return {
+      orgId,
+      requestId: this.requestContext.getRequestId(),
+      occurredAt: new Date().toISOString(),
+    };
+  }
 
   /**
    * Semantic rule (Phase 3): an assignee must belong to the caller's
@@ -120,6 +167,13 @@ export class TasksService {
         return toTaskResponse(task, project.key);
       },
     );
+    // The transaction has committed (`run` resolved): safe to publish.
+    this.emitDomainEvent(DomainEvents.TASK_CREATED, {
+      ...this.eventBase(orgId),
+      taskId: created.id,
+      projectId,
+      createdById,
+    });
     this.logger.info(
       {
         reqId: this.requestContext.getRequestId(),
@@ -179,6 +233,15 @@ export class TasksService {
         return createdTasks.map((task) => toTaskResponse(task, project.key));
       },
     );
+    // The whole batch committed; publish one fact per created task.
+    for (const task of created) {
+      this.emitDomainEvent(DomainEvents.TASK_CREATED, {
+        ...this.eventBase(orgId),
+        taskId: task.id,
+        projectId,
+        createdById,
+      });
+    }
     this.logger.info(
       {
         reqId: this.requestContext.getRequestId(),
@@ -318,6 +381,39 @@ export class TasksService {
     if (!hasChanges) return toTaskResponse(task, project.key);
     const updatedTask = await this.tasksRepository.update(orgId, taskId, patch);
     if (!updatedTask) throw new NotFoundAppException('Task not found');
+
+    // The write succeeded and at least one field actually changed
+    // (`hasChanges` above). Report before/after pairs for the
+    // statistics-relevant fields that changed; title/description-only
+    // updates carry an empty `changes`.
+    const changes: TaskChanges = {
+      ...(patch.status !== undefined && patch.status !== task.status
+        ? { status: { from: task.status, to: patch.status } }
+        : {}),
+      ...(patch.priority !== undefined && patch.priority !== task.priority
+        ? { priority: { from: task.priority, to: patch.priority } }
+        : {}),
+      ...(patch.assigneeId !== undefined && patch.assigneeId !== task.assigneeId
+        ? { assigneeId: { from: task.assigneeId, to: patch.assigneeId } }
+        : {}),
+      ...(patch.dueDate !== undefined && patch.dueDate !== task.dueDate
+        ? { dueDate: { from: task.dueDate, to: patch.dueDate } }
+        : {}),
+    };
+    this.emitDomainEvent(DomainEvents.TASK_UPDATED, {
+      ...this.eventBase(orgId),
+      taskId,
+      projectId: task.projectId,
+      changes,
+    });
+    if (changes.assigneeId && changes.assigneeId.to !== null) {
+      this.emitDomainEvent(DomainEvents.TASK_ASSIGNED, {
+        ...this.eventBase(orgId),
+        taskId,
+        assigneeId: changes.assigneeId.to,
+        assignedById: actor.id,
+      });
+    }
     return toTaskResponse(updatedTask, project.key);
   }
 
@@ -342,5 +438,10 @@ export class TasksService {
       );
     const deleted = await this.tasksRepository.delete(orgId, taskId);
     if (!deleted) throw new NotFoundAppException('Task not found');
+    this.emitDomainEvent(DomainEvents.TASK_DELETED, {
+      ...this.eventBase(orgId),
+      taskId,
+      projectId: task.projectId,
+    });
   }
 }
