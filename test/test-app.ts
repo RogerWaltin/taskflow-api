@@ -13,8 +13,10 @@ import { InMemoryTasksRepository } from '../src/tasks/Repositories/tasks.reposit
 import { UsersRepository } from '../src/users/repositories/users.repository.js';
 import { InMemoryUsersRepository } from '../src/users/repositories/users.repository.memory.js';
 import { CACHE_REDIS_CLIENT } from '../src/redis/redis.constants.js';
+import { NOTIFICATIONS_QUEUE } from '../src/notifications/notifications.constants.js';
 import { InMemoryUnitOfWork } from './support/in-memory-unit-of-work.js';
 import { FakeCacheRedisClient } from './support/fake-cache-redis.js';
+import { FakeNotificationsQueue } from './support/fake-notifications-queue.js';
 import { testDataSource } from './test-data-source.js';
 
 /**
@@ -92,12 +94,18 @@ export function createTestModuleBuilder() {
   // recording) without a Redis server. The queue client stays lazy
   // and unused in these suites.
   const cacheRedis = new FakeCacheRedisClient();
+  // The BullMQ queue is replaced too: constructing a real Queue would
+  // start connecting to Redis during module init, which fast suites
+  // must never depend on. Producer calls are recorded on the fake.
+  const notificationsQueue = new FakeNotificationsQueue();
 
   return Test.createTestingModule({
     imports: [AppModule],
   })
     .overrideProvider(CACHE_REDIS_CLIENT)
     .useValue(cacheRedis)
+    .overrideProvider(NOTIFICATIONS_QUEUE)
+    .useValue(notificationsQueue)
     .overrideProvider(DataSource)
     .useValue(testDataSource)
     .overrideProvider(ProjectsRepository)

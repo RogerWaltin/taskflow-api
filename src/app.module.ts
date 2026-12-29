@@ -10,6 +10,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
@@ -61,6 +62,10 @@ import {
     // no cache/queue behaviour yet. The in-memory throttler above is
     // deliberately unchanged in this checkpoint.
     RedisModule,
+    // BullMQ job producers (Phase 6 Checkpoint 5): event listeners
+    // that enqueue notification jobs onto Redis. No worker consumes
+    // them yet — that is a later checkpoint.
+    NotificationsModule,
     AuthModule,
     UsersModule,
     ProjectsModule,

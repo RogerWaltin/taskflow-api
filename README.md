@@ -107,6 +107,13 @@ project returns 404 even when its statistics are cached. Domain events
 and rebuilt on the next read. See `docs/phase6-checkpoint-2.md` and
 `docs/phase6-checkpoint-4.md`.
 
+Notification jobs (Phase 6 Checkpoint 5): a BullMQ producer listens for
+`task.assigned` domain events and enqueues `task-assigned` jobs (tenant-
+scoped payload, `QUEUE_ATTEMPTS`/`QUEUE_BACKOFF_MS` retry policy) onto the
+`notifications` queue in the queue Redis instance. No worker consumes them
+yet; enqueue failures are logged and never fail the originating request.
+See `docs/phase6-checkpoint-5.md`.
+
 ## Database migrations and seed data
 
 Schema changes are committed as forward-only TypeORM migrations. The app never
