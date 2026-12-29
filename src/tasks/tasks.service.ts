@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from 'eventemitter2';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
 import { DomainEvents } from '../events/domain-events.constants.js';
@@ -174,6 +174,16 @@ export class TasksService {
       projectId,
       createdById,
     });
+    // Being created *with* an assignee is an assignment too: the
+    // assignee changed from nobody to that user.
+    if (created.assigneeId !== null) {
+      this.emitDomainEvent(DomainEvents.TASK_ASSIGNED, {
+        ...this.eventBase(orgId),
+        taskId: created.id,
+        assigneeId: created.assigneeId,
+        assignedById: createdById,
+      });
+    }
     this.logger.info(
       {
         reqId: this.requestContext.getRequestId(),
@@ -241,6 +251,14 @@ export class TasksService {
         projectId,
         createdById,
       });
+      if (task.assigneeId !== null) {
+        this.emitDomainEvent(DomainEvents.TASK_ASSIGNED, {
+          ...this.eventBase(orgId),
+          taskId: task.id,
+          assigneeId: task.assigneeId,
+          assignedById: createdById,
+        });
+      }
     }
     this.logger.info(
       {

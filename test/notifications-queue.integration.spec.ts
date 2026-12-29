@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { LoggerModule } from 'nestjs-pino';
-import { EventEmitter2 } from 'eventemitter2';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Queue } from 'bullmq';
 import { describe, expect, it } from 'vitest';
 
@@ -12,8 +12,13 @@ import { DomainEvents } from '../src/events/domain-events.constants.js';
 import type { TaskAssignedEvent } from '../src/events/domain-events.types.js';
 import {
   NOTIFICATIONS_QUEUE,
+  NOTIFICATIONS_WORKER,
   NotificationJobNames,
 } from '../src/notifications/notifications.constants.js';
+import { NotificationLogsRepository } from '../src/notifications/repositories/notification-logs.repository.js';
+import { InMemoryNotificationLogsRepository } from '../src/notifications/repositories/notification-logs.repository.memory.js';
+import { TasksRepository } from '../src/tasks/Repositories/tasks.repository.js';
+import { UsersRepository } from '../src/users/repositories/users.repository.js';
 import type { TaskAssignedJobPayload } from '../src/notifications/notifications.types.js';
 import { NotificationsModule } from '../src/notifications/notifications.module.js';
 import { RedisModule } from '../src/redis/redis.module.js';
@@ -36,6 +41,9 @@ describe.skipIf(!queueTestUrl)(
       process.env.QUEUE_REDIS_URL = queueTestUrl;
 
       try {
+        // Producer-only suite: replace the worker (and the processor's
+        // repository dependencies) so no real consumption races the
+        // waiting-job assertions.
         const module = await Test.createTestingModule({
           imports: [
             ConfigModule.forRoot({
@@ -48,7 +56,16 @@ describe.skipIf(!queueTestUrl)(
             RedisModule,
             NotificationsModule,
           ],
-        }).compile();
+        })
+          .overrideProvider(NOTIFICATIONS_WORKER)
+          .useValue({ on: () => undefined, close: async () => undefined })
+          .overrideProvider(TasksRepository)
+          .useValue({ findById: async () => null })
+          .overrideProvider(UsersRepository)
+          .useValue({ findById: async () => null })
+          .overrideProvider(NotificationLogsRepository)
+          .useValue(new InMemoryNotificationLogsRepository())
+          .compile();
 
         // app.init() is required: @OnEvent subscriptions are made by
         // the event-emitter module during application init, not at

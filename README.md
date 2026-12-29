@@ -98,21 +98,33 @@ status (`totalTasks`, `todo`, `inProgress`, `inReview`, `done`), computed
 by a PostgreSQL `COUNT(*) FILTER (...)` aggregate — task rows are never
 counted in application memory. Results are cached cache-aside in the cache
 Redis instance under `project-stats:v1:{orgId}:{projectId}` for
-`CACHE_TTL_SECONDS` (default 60), and the `X-Cache` response header reports
-`HIT`, `MISS`, or `BYPASS`. Project ownership is verified in the database on
-every request before the cache is consulted, so another organization's
-project returns 404 even when its statistics are cached. Domain events
-(Phase 6 Checkpoint 4) invalidate the entry on task/project mutations via
-`CacheInvalidationListener`, so counts are dropped immediately on writes
-and rebuilt on the next read. See `docs/phase6-checkpoint-2.md` and
-`docs/phase6-checkpoint-4.md`.
+`CACHE_TTL_SECONDS` (default 60, jittered up to +20% on write), and the
+`X-Cache` response header reports `HIT`, `MISS`, or `BYPASS`. Project
+ownership is verified in the database on every request before the cache is
+consulted, so another organization's project returns 404 even when its
+statistics are cached. Domain events (Phase 6 Checkpoint 4) invalidate the
+entry on task/project mutations via `CacheInvalidationListener`, so counts
+are dropped immediately on writes and rebuilt on the next read. Cache reads
+fail open to PostgreSQL when Redis is unavailable, and concurrent misses
+share one computation (single-flight). See `docs/phase6-checkpoint-2.md`,
+`docs/phase6-checkpoint-3.md` and `docs/phase6-checkpoint-4.md`.
 
-Notification jobs (Phase 6 Checkpoint 5): a BullMQ producer listens for
+Notification jobs (Phase 6 Checkpoints 5–6): a BullMQ producer listens for
 `task.assigned` domain events and enqueues `task-assigned` jobs (tenant-
 scoped payload, `QUEUE_ATTEMPTS`/`QUEUE_BACKOFF_MS` retry policy) onto the
-`notifications` queue in the queue Redis instance. No worker consumes them
-yet; enqueue failures are logged and never fail the originating request.
-See `docs/phase6-checkpoint-5.md`.
+`notifications` queue in the queue Redis instance. A worker with its own
+blocking Redis connection consumes them, resolves task/recipient through
+org-scoped repositories, and delivers via a fake `EmailSender` behind an
+abstraction (no real email). Delivery is idempotent via the PostgreSQL
+`notification_logs` table. Enqueue/process failures are logged and never
+fail the originating request. See `docs/phase6-checkpoint-5.md` and
+`docs/phase6-checkpoint-6.md`.
+
+Rate limiting (Phase 6 Checkpoint 7): the auth-route throttler uses shared
+Redis storage on the cache instance (atomic Lua counters), so multiple
+application instances share one allowance. Redis failure is fail-closed
+for throttled routes only. See `docs/phase6-checkpoint-7.md` for the
+repeatable multi-instance verification drill.
 
 ## Database migrations and seed data
 

@@ -7,6 +7,9 @@ import { LoggerModule } from 'nestjs-pino';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { CACHE_REDIS_CLIENT } from './redis/redis.constants.js';
+import type { CacheRedisClient } from './redis/redis.types.js';
+import { RedisThrottlerStorage } from './rate-limit/redis-throttler-storage.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
@@ -37,19 +40,26 @@ import {
       useFactory: (configService: ConfigService) =>
         createLoggerParams(configService),
     }),
-    // In-memory, per-process throttling (Checkpoint 6). The window is
-    // configured in seconds in the environment but @nestjs/throttler v6
-    // expects milliseconds. Distributed Redis storage arrives in Phase 6.
+    // Distributed throttling (Phase 6 Checkpoint 7): counters live in
+    // cache Redis behind an atomic Lua increment, so every instance
+    // shares one allowance per tracker. The window is configured in
+    // seconds in the environment but @nestjs/throttler v6 expects
+    // milliseconds.
     ThrottlerModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => [
-        {
-          ttl:
-            configService.getOrThrow<number>('AUTH_RATE_LIMIT_WINDOW_SECONDS') *
-            1000,
-          limit: configService.getOrThrow<number>('AUTH_RATE_LIMIT_MAX'),
-        },
-      ],
+      imports: [RedisModule],
+      inject: [ConfigService, CACHE_REDIS_CLIENT],
+      useFactory: (configService: ConfigService, redis: CacheRedisClient) => ({
+        throttlers: [
+          {
+            ttl:
+              configService.getOrThrow<number>(
+                'AUTH_RATE_LIMIT_WINDOW_SECONDS',
+              ) * 1000,
+            limit: configService.getOrThrow<number>('AUTH_RATE_LIMIT_MAX'),
+          },
+        ],
+        storage: new RedisThrottlerStorage(redis),
+      }),
     }),
     // Domain events (Phase 6 Checkpoint 4): synchronous in-process
     // pub/sub. Services emit after successful commits; listeners

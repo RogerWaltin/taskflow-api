@@ -19,7 +19,7 @@ import { UnitOfWork } from '../database/unit-of-work.js';
 import type { Task, TaskPatch } from './tasks.types.js';
 import type { Project } from '../projects/projects.types.js';
 import { DomainEvents } from '../events/domain-events.constants.js';
-import type { EventEmitter2 } from 'eventemitter2';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 
 describe('TasksService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
@@ -1076,6 +1076,72 @@ describe('TasksService', () => {
         service.deleteTask(orgId, taskId, adminActor),
       ).rejects.toBeInstanceOf(NotFoundAppException);
       expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('emits task.assigned when a task is created with an assignee, and not when unassigned', async () => {
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      transactionProjects.update.mockResolvedValue({
+        ...project,
+        nextTaskNumber: 2,
+      });
+      repo.create.mockResolvedValue({ ...task, assigneeId });
+
+      await service.createTask(
+        orgId,
+        projectId,
+        { title: 'Assigned at birth', assigneeId },
+        creatorId,
+      );
+
+      expect(emittedPayloads(DomainEvents.TASK_ASSIGNED)).toEqual([
+        expect.objectContaining({
+          orgId,
+          taskId,
+          assigneeId,
+          assignedById: creatorId,
+        }),
+      ]);
+
+      eventEmitter.emit.mockClear();
+      repo.create.mockResolvedValue(task); // fixture assigneeId is null
+      await service.createTask(
+        orgId,
+        projectId,
+        { title: 'Unassigned' },
+        creatorId,
+      );
+      expect(emittedPayloads(DomainEvents.TASK_ASSIGNED)).toHaveLength(0);
+    });
+
+    it('emits task.assigned for bulk items created with an assignee only', async () => {
+      const secondTask: Task = {
+        ...task,
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        number: 2,
+        assigneeId: null,
+      };
+      transactionProjects.findByIdForUpdate.mockResolvedValue(project);
+      repo.bulkCreate.mockResolvedValue([{ ...task, assigneeId }, secondTask]);
+      transactionProjects.update.mockResolvedValue({
+        ...project,
+        nextTaskNumber: 3,
+      });
+
+      await service.bulkCreateTasks(
+        orgId,
+        projectId,
+        [{ title: 'One', assigneeId }, { title: 'Two' }],
+        creatorId,
+      );
+
+      expect(emittedPayloads(DomainEvents.TASK_ASSIGNED)).toEqual([
+        expect.objectContaining({
+          taskId,
+          assigneeId,
+          assignedById: creatorId,
+        }),
+      ]);
+      expect(emittedPayloads(DomainEvents.TASK_CREATED)).toHaveLength(2);
     });
 
     it('does not fail a successful operation when a listener throws synchronously', async () => {

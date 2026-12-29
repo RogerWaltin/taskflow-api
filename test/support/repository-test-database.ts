@@ -9,6 +9,7 @@ import { TaskFeedIndexes1765238401000 } from '../../src/database/migrations/1765
 import { PhaseFourAuthFoundation1797244200000 } from '../../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { RefreshTokenSessions1797330600000 } from '../../src/database/migrations/1797330600000-RefreshTokenSessions.js';
 import { TaskCreatorAttribution1797417000000 } from '../../src/database/migrations/1797417000000-TaskCreatorAttribution.js';
+import { NotificationLogs1797500000000 } from '../../src/database/migrations/1797500000000-NotificationLogs.js';
 
 const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
@@ -31,6 +32,7 @@ export async function createMigratedTestDataSource(
       PhaseFourAuthFoundation1797244200000,
       RefreshTokenSessions1797330600000,
       TaskCreatorAttribution1797417000000,
+      NotificationLogs1797500000000,
     ],
     synchronize: false,
     installExtensions: false,
@@ -48,7 +50,7 @@ export async function createMigratedTestDataSource(
  */
 export async function truncateAllTables(dataSource: DataSource): Promise<void> {
   await dataSource.query(
-    'TRUNCATE TABLE refresh_tokens, tasks, projects, users, organizations CASCADE',
+    'TRUNCATE TABLE notification_logs, refresh_tokens, tasks, projects, users, organizations CASCADE',
   );
 }
 

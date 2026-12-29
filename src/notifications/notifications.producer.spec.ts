@@ -61,6 +61,8 @@ describe('NotificationsProducer.onTaskAssigned', () => {
       {
         attempts: 5,
         backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: { count: 1000 },
+        removeOnFail: { count: 5000 },
       },
     );
   });
@@ -78,7 +80,12 @@ describe('NotificationsProducer.onTaskAssigned', () => {
     expect(queue.add).toHaveBeenCalledWith(
       NotificationJobNames.TASK_ASSIGNED,
       expect.anything(),
-      { attempts: 3, backoff: { type: 'exponential', delay: 250 } },
+      {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 250 },
+        removeOnComplete: { count: 1000 },
+        removeOnFail: { count: 5000 },
+      },
     );
   });
 

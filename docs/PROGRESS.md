@@ -9,7 +9,7 @@ Last reviewed: 2026-12-23
 ## Current position
 
 - **Current phase:** Phase 6 — Caching, domain events and background jobs.
-- **Current working unit:** Phase 6 Checkpoint 5 (BullMQ and job producers), implemented and locally tested on `phase-6/checkpoint-5-bullmq-job-producers` (local only, branched from latest `origin/main` at the Checkpoint 4 merge PR #23, commit `c5b4f24`); not demonstrated or signed off. **Checkpoint 3 remains outstanding** (stampede protection, TTL jitter, comprehensive Redis fail-open/timeouts) and is not marked complete. Phase 5 implementation is merged into `main` (PRs #20–#21) and recorded as not signed off in its checkpoint section below.
+- **Current working unit:** Phase 6 remaining checkpoints (3 cache resilience, 6 workers/idempotency, 7 distributed rate limiting), implemented and locally tested on local-only branch `phase-6/checkpoints-3-6-7-remaining` (branched from `main` at the Checkpoint 5 merge PR #24, commit `9e258fd`; nothing pushed); not demonstrated or signed off. Phase 5 implementation is merged into `main` (PRs #20–#21) and recorded as not signed off in its checkpoint section below.
 - **Current status:** Phase 4 Checkpoints 1–7 are merged into `main` (PRs #14–#19; final merge commit `c4c9562`). The final verification report records AC4.1–AC4.11 as demonstrated. The final merge's GitHub Actions CI run #81 completed successfully. The full local verification recorded 347 unit/integration tests and 74 E2E tests passing with PostgreSQL enabled, alongside format, lint, type-check, build, and diff checks. At the learner's explicit direction, Phase 4 is considered **signed off** and Phase 5 is the next phase. The learner will complete the Phase 4 viva with their mentor at their own timing; this is deferred and is not a blocker to proceeding. Phase 3 remains separately recorded as not formally signed off; the learner previously authorized progression to Phase 4 without retroactively signing off Phase 3.
 - **Current focus:** Study and understand the completed Phase 4 implementation, architecture, security decisions, and trade-offs before starting new Phase 5 implementation.
 - **Next action:** Phase 4 revision with ChatGPT, then Phase 5 kickoff — structured logging, correlation IDs, error envelope, interceptors, and exception handling.
@@ -39,7 +39,7 @@ Do not collapse these states into a single "done" label.
 | Phase 3 — PostgreSQL persistence and data modeling                  | In progress — Labs 1–3 and transaction checkpoint implemented and tested; acceptance criteria not demonstrated | Lab 1 adds Compose PostgreSQL, `DATABASE_URL` validation, a Nest-managed TypeORM connection, and shutdown handling. Lab 2 adds the schema, forward-only migration, constraints, indexes, and seed data, plus audit fixes for UUID defaults, ordering, test safety, and coverage. Lab 3 binds project/task repositories to PostgreSQL through the existing abstractions, makes task persistence asynchronous, and adds opt-in real-database repository and HTTP regression suites; fast unit/E2E tests keep in-memory repository overrides. Checkpoint 1 adds a narrow `UnitOfWork` transaction boundary, pessimistic project-row locking, atomic task-number allocation, atomic project deletion, and concurrency/rollback coverage. TypeORM was selected by the learner, but mentor approval required by the curriculum remains undocumented. Use forward-only migrations with equivalent tables, constraints, and indexes; never use synchronize. Keyset pagination and bulk task creation are implemented; AC3.4 execution, N+1 query-count capture, EXPLAIN/index capture, and full acceptance demonstration remain outstanding. |
 | Phase 4 — Authentication and authorization                          | **Signed off (learner-directed)** | Checkpoints 1–7 merged into `main`; AC4.1–AC4.11 demonstrated in `docs/phase4-final-verification.md`; final merge PR #19 (`c4c9562`) and hosted CI run #81 passed. The learner has explicitly declared Phase 4 signed off. Mentor viva is deferred to the learner's own timing and is not blocking progression to Phase 5. |
 | Phase 5 — Observability and error handling                          | **Next — not started**                                                                                         | Phase 4 is signed off by the learner. Begin Phase 5 only after the learner has finished studying/revising Phase 4 and explicitly starts the Phase 5 kickoff.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Phase 6 — Caching, domain events and background jobs | In progress — Checkpoints 1, 2, 4 and 5 implemented and locally tested; not demonstrated | Checkpoint 5 adds BullMQ job producers (notifications queue, task-assigned jobs from domain events). Workers/processors, fake email, idempotency log, Redis rate limiting, and all Checkpoint 3 resilience items remain outstanding. Phase 5 remains not signed off (see below). |
+| Phase 6 — Caching, domain events and background jobs | In progress — Checkpoints 1–7 implemented and locally tested (3, 6, 7 on the remaining-work branch); not demonstrated | Remaining work adds cache resilience (jitter, single-flight, fail-open), BullMQ worker + fake email + PostgreSQL idempotency log, and Redis-backed distributed rate limiting, with phase-wide verification run. Phase 6 is not signed off (viva outstanding); Phase 5 remains not signed off. |
 | Phase 7 — Automated testing and production readiness                | Not started                                                                                                    | Depends on Phase 6 sign-off. Resolve the curriculum's Jest examples vs repository's current Vitest setup at kickoff.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Completed working unit — Phase 2 Lab 2
@@ -131,7 +131,7 @@ Pagination audit correction (2026-11-27): project and task list queries now use 
 | Phase 3 | In progress; Labs 1–3 and transaction checkpoint implemented and tested, but AC3.1–AC3.9 are not demonstrated | Local checks passed 2026-12-04; hosted CI not recorded                                                            | —                                                                  | —                                                          |
 | Phase 4 | AC4.1–AC4.11 demonstrated (see `docs/phase4-final-verification.md`)                                           | Hosted CI run #81 passed (final merge)                                                                            | Deferred to learner's own timing (not passed)                      | Signed off at learner's explicit direction                 |
 | Phase 5 | Implemented and locally tested; criteria evidence in progress on `phase5-observability` (not demonstrated)    | Not yet run on PR                                                                                                 | Not taken                                                          | —                                                          |
-| Phase 6 | Checkpoints 1, 2, 4 and 5 implemented and locally tested (2026-12-29); no criteria demonstrated yet | — | — | — |
+| Phase 6 | Checkpoints 1–7 implemented and locally tested (2026-12-29); criteria evidence recorded in checkpoint sections, not demonstrated | — | — | — |
 | Phase 7 | Not started                                                                                                   | —                                                                                                                 | —                                                                  | —                                                          |
 
 ### Temporary progression authorization
@@ -991,3 +991,67 @@ BullMQ producer infrastructure only, on local branch `phase-6/checkpoint-5-bullm
 ### Next action
 
 Learner reviews the uncommitted changes on `phase-6/checkpoint-5-bullmq-job-producers`, then decides the next checkpoint (worker/processor + fake email + idempotency, or the outstanding Checkpoint 3 resilience items) before any of that work begins.
+
+> Reconciliation (2026-12-29): Checkpoint 5 was merged into `main` via PR #24 (merge commit `9e258fd`), and the learner then instructed completion of all remaining Phase 6 work on a separate local branch. The three sections below record that work; Checkpoint 3 is implemented there, after Checkpoint 4 in branch history but labelled by its curriculum checkpoint number.
+
+## Checkpoint — Phase 6 Checkpoint 3: cache resilience (2026-12-29)
+
+### Implemented
+
+- TTL jitter in `CacheService`: effective TTL ∈ [base, base + ceil(base × 0.2)], extend-only, via exported `jitteredTtlSeconds` with an injectable random source (`CACHE_RANDOM_SOURCE`, default `Math.random`, clamped).
+- Process-local single-flight: concurrent misses for one key share one loader execution and one cache write; different keys never block; the in-flight entry is removed on success and on failure. Cross-process limitation documented.
+- Comprehensive fail-open: Redis read failures warn-log and serve loader values as `BYPASS`; write failures warn-log and still return the value; all commands bounded by Checkpoint 1 client timeouts/retries; recovery to normal HIT/MISS proven.
+
+### Verification
+
+- Unit: jitter exact/bounds values, 5-way concurrent miss → one loader call, different keys completing independently, cleanup after failure and after success, read/write failure logging, flaky-Redis recovery.
+- Opt-in real Redis (`test/cache-resilience.integration.spec.ts`): MISS→HIT, TTL within [60, 72] for base 60, delete→MISS regression, 10-way burst → one loader, dead-port BYPASS. Passed 2026-12-29.
+- Status: **implemented and locally tested; not demonstrated, not signed off.**
+
+## Checkpoint — Phase 6 Checkpoint 6: BullMQ workers and notification idempotency (2026-12-29)
+
+### Implemented
+
+- Dedicated worker Redis connection (`maxRetriesPerRequest: null`) built in the `NOTIFICATIONS_WORKER` factory; producer connection unchanged. `NotificationsWorkerLifecycle` logs completed/failed/error outcomes and closes the worker on shutdown.
+- `NotificationsProcessor`: payload validation (malformed → `UnrecoverableError`), org-scoped task/recipient resolution (missing/inactive → unrecoverable, nothing sent), idempotency claim before send, fake-email delivery, `sent` marked only after successful send, send failures marked `failed` and rethrown for BullMQ retry. No retry loops of its own.
+- Forward-only migration `1797500000000-NotificationLogs` + entity: `notification_logs` with tenant-scoped unique idempotency key `task-assigned:{orgId}:{taskId}:{assigneeId}:{occurredAt}`, statuses processing/sent/failed, stale-processing reclaim after 30s. PostgreSQL claim uses `INSERT … ON CONFLICT DO NOTHING` plus a guarded reclaim UPDATE; in-memory double mirrors semantics for fast tests.
+- `EmailSender` abstraction with recording `FakeEmailSender` (attempts/deliveries inspectable, programmable failures). `UsersRepositoryModule` extracted from `UsersModule` (mirroring `TasksRepositoryModule`) so the processor avoids dragging in `AuthModule`.
+
+### Verification
+
+- Unit: processor success/duplicate/concurrent/failure-retry/missing-task/missing-or-inactive-user/cross-tenant/malformed cases.
+- PostgreSQL integration (opt-in, serial, dedicated test DB): sent survives repository-instance restart, concurrent processors deliver once, failed→retry→sent, stale-claim reclaim, tenant-scoped keys — 5 passed.
+- Real-Redis worker integration (opt-in): event → producer → queue → worker → fake sender → log `sent`; duplicate event completes without a second email — 1 passed.
+- Status: **implemented and locally tested; not demonstrated, not signed off.**
+
+## Checkpoint — Phase 6 Checkpoint 7: Redis-backed distributed rate limiting (2026-12-29)
+
+### Implemented
+
+- `RedisThrottlerStorage` for `@nestjs/throttler` v6: one atomic Lua script per increment on cache Redis (`throttle:`/`throttle-block:` keys, namespaced away from cache entries and BullMQ data), fixed-window + block semantics mirroring the built-in service, record times converted ms→s as v6 expects.
+- `ThrottlerModule` now uses object-form config with this storage (importing `RedisModule`); limits, window, guard order, and throttled-route scope unchanged. Redis failure is fail-closed for throttled (auth) routes only — documented trade-off.
+
+### Verification
+
+- Unit: counting/blocking/frozen counts, two storage instances sharing one fake Redis proving cross-instance visibility, key separation, fail-closed rejection.
+- Existing fast rate-limit E2E passes through the fake-backed adapter.
+- Multi-instance drill (opt-in real Redis): two Nest apps sharing one store, limit 3 — A consumed, B blocked with `Retry-After`, A stayed blocked — 1 passed. Repeatable per `docs/phase6-checkpoint-7.md`.
+- Status: **implemented and locally tested; not demonstrated, not signed off. Phase 6 is not signed off** (learner review + viva outstanding); Phase 5 remains not signed off.
+
+### Next action
+
+Learner reviews the uncommitted changes on `phase-6/checkpoints-3-6-7-remaining`, replays the documented drills (Redis/PostgreSQL integration suites, multi-instance rate-limit drill), and prepares the Phase 6 viva. Do not begin Phase 7.
+
+## Phase 6 audit fixes (2026-12-29)
+
+Independent audit (report-only stage) findings were then fixed at learner direction, on the same uncommitted branch:
+
+- **Critical:** compiled artifact crashed on boot under plain Node (`import { EventEmitter2 } from 'eventemitter2'` is not a detectable named ESM export; masked by Vitest interop). Imports switched to `@nestjs/event-emitter` in both services and specs; verified by building and booting `dist/main.js` (serves 401 unauthenticated as expected) — this pattern originated in Checkpoint 4 on `main`, where the same one-line fix is still needed.
+- **Creation-time assignment now notifies:** `task.assigned` also emitted on single/bulk create when assignee is non-null (manual audit had shown creation produced no notification).
+- **Stale-assignee suppression** in the processor, CR/LF title sanitisation, status-guarded `markSent`/`markFailed`, entity precision alignment.
+- **Cache invalidation race fixed:** per-key invalidation epoch prevents an in-flight loader from storing over a concurrent `del()`.
+- **Job retention bounded** (`removeOnComplete` 1000 / `removeOnFail` 5000) on the noeviction queue Redis.
+- **Standalone worker:** `src/worker-main.ts` + `npm run start:worker` (application-context bootstrap, no HTTP listener), verified consuming a directly enqueued job; worker close bounded at 10s with warn-logging.
+- **Retry evidence added:** real-Worker integration proving BullMQ retries a failing send to exhaustion and retains the failed job with the log `failed`.
+
+Re-verified after fixes: type-check, lint, format, build, boot smoke (API + standalone worker), focused unit suites, PostgreSQL notification-logs + schema integrations, and sequential real-Redis suites (producer, worker, worker-retry, cache-resilience, distributed rate limit). Nothing was committed or pushed; Phase 6 remains not signed off and Phase 5 remains not signed off.

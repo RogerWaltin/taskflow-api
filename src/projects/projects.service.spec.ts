@@ -15,7 +15,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { TasksRepository } from '../tasks/Repositories/tasks.repository.js';
 import type { ProjectStatistics } from '../tasks/tasks.types.js';
 import { DomainEvents } from '../events/domain-events.constants.js';
-import type { EventEmitter2 } from 'eventemitter2';
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 
 describe('ProjectsService', () => {
   const orgId = '11111111-1111-4111-8111-111111111111';
