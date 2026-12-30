@@ -2,6 +2,7 @@ import {
   INestApplication,
   ValidationPipe,
   VersioningType,
+  RequestMethod,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ValidationError } from 'class-validator';
@@ -111,7 +112,7 @@ export function configureApp(app: INestApplication): void {
   );
 
   // Global API prefix
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', { exclude: [{ path: 'health', method: RequestMethod.ALL }] });
 
   // URI versioning
   app.enableVersioning({
