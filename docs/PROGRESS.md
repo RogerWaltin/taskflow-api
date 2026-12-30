@@ -1055,3 +1055,29 @@ Independent audit (report-only stage) findings were then fixed at learner direct
 - **Retry evidence added:** real-Worker integration proving BullMQ retries a failing send to exhaustion and retains the failed job with the log `failed`.
 
 Re-verified after fixes: type-check, lint, format, build, boot smoke (API + standalone worker), focused unit suites, PostgreSQL notification-logs + schema integrations, and sequential real-Redis suites (producer, worker, worker-retry, cache-resilience, distributed rate limit). Nothing was committed or pushed; Phase 6 remains not signed off and Phase 5 remains not signed off.
+
+
+## Phase 7 branch work — 2026-12-30
+
+The Phase 6 CI fix was merged to main in PR #26 (merge commit
+28be701e229c49fb836cc576163481e0cedb61ea). The learner explicitly requested
+that Phase 7 implementation begin on a separate remote branch without merging.
+
+- Branch: phase-7
+- Base: main at 28be701e229c49fb836cc576163481e0cedb61ea
+- Phase 6 remains not formally signed off; the learner has not completed the
+  Phase 6 viva/sign-off process.
+- Initial Phase 7 implementation includes health endpoints, shared OpenAPI
+  document construction and generation, environment settings, Docker runtime
+  configuration, production-like Compose, and CI service additions.
+- Status: **partially implemented; not tested; not demonstrated; not signed off**.
+- Outstanding: comprehensive unit coverage and threshold; all 12 E2E scenarios;
+  Terminus integration; complete ordered graceful shutdown and drain drill;
+  generated and committed OpenAPI artifact plus drift check; endpoint schema
+  coverage; mutation evidence; full Docker verification; CI verification;
+  complete HTTP scenario mapping and final documentation.
+- The detailed implementation limitations are recorded in
+  docs/phase7-implementation.md.
+
+Do not interpret the learner's request to implement Phase 7 as formal sign-off
+of Phase 6 or Phase 7.
