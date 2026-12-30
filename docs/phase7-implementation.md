@@ -16,7 +16,7 @@ This is an implementation record for the Phase 7 branch, not a sign-off declarat
 ## Limitations requiring follow-up
 
 - The repository does not currently include @nestjs/terminus. Health checks are implemented directly against TypeORM and ioredis to avoid adding an unlocked dependency. Add Terminus only with a reproducible package-lock update.
-- The shutdown-state hook is present, but existing BullMQ and Redis lifecycle providers still close in OnModuleDestroy. A complete ordered shutdown coordinator and in-flight HTTP drain drill remain incomplete.
+- The shutdown-state hook is present, but existing BullMQ and Redis lifecycle providers still close in OnModuleDestroy. A complete ordered shutdown coordinator and in-flight HTTP drain drill remain incomplete. SHUTDOWN_GRACE_MS is validated but is not yet wired into a coordinated drain deadline.
 - Existing Swagger decorators may not document every curriculum endpoint, response and error. Audit the generated specification against Appendix A.
 - OpenAPI generation boots the actual Nest application graph and therefore requires a working PostgreSQL connection.
 - No coverage threshold, full 12-scenario E2E suite, mutation evidence, or three-run reliability evidence is claimed by this change.
