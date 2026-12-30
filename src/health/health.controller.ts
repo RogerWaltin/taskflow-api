@@ -2,10 +2,10 @@ import {
   Controller,
   Get,
   HttpStatus,
-  Inject,
   ServiceUnavailableException,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { DataSource } from 'typeorm';
 
@@ -37,7 +37,7 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {
   constructor(
-    @Inject('DataSource') private readonly dataSource: DataSource,
+    @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(CACHE_REDIS_CLIENT) private readonly cacheRedis: CacheRedisClient,
     @Inject(QUEUE_REDIS_CLIENT) private readonly queueRedis: QueueRedisClient,
     private readonly shutdownState: ShutdownStateService,
