@@ -1,12 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { DataSource } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { testDataSource } from '../test/test-data-source.js';
+import { createTestModuleBuilder } from '../test/test-app.js';
 import { configureApp } from './app.setup.js';
-import { AppModule } from './app.module.js';
 import { AccessTokenService } from './auth/access-token.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { UserRole } from './users/user-role.enum.js';
@@ -27,11 +24,14 @@ describe('request validation boundary', () => {
     projectsService = { createProject: vi.fn() };
     tasksService = { createTask: vi.fn() };
 
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DataSource)
-      .useValue(testDataSource)
+    // createTestModuleBuilder() supplies the fast-suite stand-ins every
+    // other HTTP suite uses: stubbed DataSource, in-memory repositories,
+    // and fakes for the Redis-backed providers (cache client behind the
+    // throttler storage, BullMQ queue and worker). Without them the real
+    // clients dial localhost Redis: throttled routes fail closed with
+    // 500 before DTO validation, and the real worker's blocking
+    // connection makes app.close() hang past the hook timeout.
+    const module = await createTestModuleBuilder()
       .overrideProvider(AuthService)
       .useValue(authService)
       .overrideProvider(ProjectsService)

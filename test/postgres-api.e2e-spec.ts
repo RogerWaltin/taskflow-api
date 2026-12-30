@@ -16,7 +16,14 @@ import {
   truncateAllTables,
 } from './support/repository-test-database.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
+import { CACHE_REDIS_CLIENT } from '../src/redis/redis.constants.js';
+import {
+  NOTIFICATIONS_QUEUE,
+  NOTIFICATIONS_WORKER,
+} from '../src/notifications/notifications.constants.js';
 import { issueTestAuthorization } from './test-app.js';
+import { FakeCacheRedisClient } from './support/fake-cache-redis.js';
+import { FakeNotificationsQueue } from './support/fake-notifications-queue.js';
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL;
 const safeTestDatabase = databaseTestUrl
@@ -50,11 +57,25 @@ describe.skipIf(!safeTestDatabase)(
         safeTestDatabase?.url as string,
       );
 
+      // Only the DataSource is real (PostgreSQL is the subject of this
+      // suite); the Redis-backed providers use the fast-suite fakes as
+      // in test/test-app.ts, so throttled auth routes never dial a real
+      // Redis and shutdown never waits on a real BullMQ worker.
+      const notificationsWorker = {
+        on: () => notificationsWorker,
+        close: async () => undefined,
+      };
       const module = await Test.createTestingModule({
         imports: [AppModule],
       })
         .overrideProvider(DataSource)
         .useValue(dataSource)
+        .overrideProvider(CACHE_REDIS_CLIENT)
+        .useValue(new FakeCacheRedisClient())
+        .overrideProvider(NOTIFICATIONS_QUEUE)
+        .useValue(new FakeNotificationsQueue())
+        .overrideProvider(NOTIFICATIONS_WORKER)
+        .useValue(notificationsWorker)
         .compile();
 
       app = module.createNestApplication({ bodyParser: false });
