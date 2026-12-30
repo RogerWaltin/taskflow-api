@@ -5,9 +5,9 @@ import {
   Res,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
-import { InjectDataSource } from '@nestjs/typeorm';
-import { SkipThrottle } from '@nestjs/throttler';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import { InjectDataSource } from '@nestjs/typeorm';
 import type { Response } from 'express';
 import type { DataSource } from 'typeorm';
 
@@ -65,7 +65,10 @@ export class HealthController {
   @Get('ready')
   @ApiOperation({ summary: 'Check dependency readiness' })
   @ApiResponse({ status: 200, description: 'Required dependencies are ready.' })
-  @ApiResponse({ status: 503, description: 'A required dependency is unavailable or shutdown has started.' })
+  @ApiResponse({
+    status: 503,
+    description: 'A required dependency is unavailable or shutdown has started.',
+  })
   async ready(@Res() response: Response): Promise<void> {
     if (this.shutdownState.isShuttingDown()) {
       response.status(503).json({
@@ -91,12 +94,14 @@ export class HealthController {
     ) as Record<string, DependencyStatus>;
     const healthy = checks.every((check) => check.status === 'fulfilled');
     const result = {
-      status: healthy ? 'ok' as const : 'error' as const,
+      status: healthy ? ('ok' as const) : ('error' as const),
       info: healthy ? details : {},
       error: healthy
         ? {}
         : Object.fromEntries(
-            Object.entries(details).filter(([, value]) => value.status === 'down'),
+            Object.entries(details).filter(
+              ([, value]) => value.status === 'down',
+            ),
           ),
       details,
     };
