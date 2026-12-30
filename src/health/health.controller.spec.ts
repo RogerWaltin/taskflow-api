@@ -2,7 +2,10 @@ import type { Response } from 'express';
 import type { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CacheRedisClient, QueueRedisClient } from '../redis/redis.types.js';
+import type {
+  CacheRedisClient,
+  QueueRedisClient,
+} from '../redis/redis.types.js';
 import { HealthController } from './health.controller.js';
 import { ShutdownStateService } from './shutdown-state.service.js';
 
@@ -64,7 +67,9 @@ describe('HealthController', () => {
   });
 
   it('returns 503 when a required dependency is unavailable', async () => {
-    cacheRedis.ping = vi.fn().mockRejectedValue(new Error('connection refused'));
+    cacheRedis.ping = vi
+      .fn()
+      .mockRejectedValue(new Error('connection refused'));
     const response = createResponse();
     await controller.ready(response);
     expect(response.status).toHaveBeenCalledWith(503);
