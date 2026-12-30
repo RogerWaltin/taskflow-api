@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   HttpStatus,
+  Inject,
   ServiceUnavailableException,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
