@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
-import { plainToInstance, Type } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -120,6 +121,17 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   SLOW_REQUEST_THRESHOLD_MS = 500;
+
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  SWAGGER_ENABLED = false;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  SHUTDOWN_GRACE_MS = 10_000;
 }
 
 /**

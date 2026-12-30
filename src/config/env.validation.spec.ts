@@ -187,6 +187,31 @@ describe('environment validation', () => {
     ).toThrow(/QUEUE_BACKOFF_MS/);
   });
 
+  it('validates Swagger exposure and graceful-shutdown settings', () => {
+    expect(validateEnvironment(baseConfig).SWAGGER_ENABLED).toBe(false);
+    expect(validateEnvironment(baseConfig).SHUTDOWN_GRACE_MS).toBe(10_000);
+    expect(
+      validateEnvironment({
+        ...baseConfig,
+        SWAGGER_ENABLED: 'true',
+        SHUTDOWN_GRACE_MS: '15000',
+      }).SWAGGER_ENABLED,
+    ).toBe(true);
+    expect(
+      validateEnvironment({
+        ...baseConfig,
+        SWAGGER_ENABLED: 'false',
+        SHUTDOWN_GRACE_MS: '15000',
+      }).SHUTDOWN_GRACE_MS,
+    ).toBe(15_000);
+    expect(() =>
+      validateEnvironment({ ...baseConfig, SWAGGER_ENABLED: 'yes' }),
+    ).toThrow(/SWAGGER_ENABLED/);
+    expect(() =>
+      validateEnvironment({ ...baseConfig, SHUTDOWN_GRACE_MS: 999 }),
+    ).toThrow(/SHUTDOWN_GRACE_MS/);
+  });
+
   it('does not echo database credentials or token secrets in validation errors', () => {
     let message = '';
 
