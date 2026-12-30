@@ -7,11 +7,15 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { SkipThrottle } from '@nestjs/throttler';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { DataSource } from 'typeorm';
 
 import { Public } from '../auth/public.decorator.js';
-import { CACHE_REDIS_CLIENT, QUEUE_REDIS_CLIENT } from '../redis/redis.constants.js';
+import {
+  CACHE_REDIS_CLIENT,
+  QUEUE_REDIS_CLIENT,
+} from '../redis/redis.constants.js';
 import type { CacheRedisClient, QueueRedisClient } from '../redis/redis.types.js';
 import { ShutdownStateService } from './shutdown-state.service.js';
 
@@ -39,6 +43,7 @@ async function withTimeout<T>(
   }
 }
 
+@ApiTags('Health')
 @Public()
 @SkipThrottle()
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
@@ -51,11 +56,16 @@ export class HealthController {
   ) {}
 
   @Get('live')
+  @ApiOperation({ summary: 'Check process liveness' })
+  @ApiResponse({ status: 200, description: 'The process is alive.' })
   live(@Res() response: Response): void {
     response.status(200).json({ status: 'ok' });
   }
 
   @Get('ready')
+  @ApiOperation({ summary: 'Check dependency readiness' })
+  @ApiResponse({ status: 200, description: 'Required dependencies are ready.' })
+  @ApiResponse({ status: 503, description: 'A required dependency is unavailable or shutdown has started.' })
   async ready(@Res() response: Response): Promise<void> {
     if (this.shutdownState.isShuttingDown()) {
       response.status(503).json({
