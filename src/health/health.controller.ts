@@ -1,13 +1,13 @@
 import {
   Controller,
   Get,
-  HttpStatus,
   Inject,
-  ServiceUnavailableException,
+  Res,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import type { DataSource } from 'typeorm';
 
 import { Public } from '../auth/public.decorator.js';
@@ -19,13 +19,19 @@ interface DependencyStatus {
   status: 'up' | 'down';
 }
 
-async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
+async function withTimeout<T>(
+  operation: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
       operation,
       new Promise<T>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Health check timed out')), timeoutMs);
+        timer = setTimeout(
+          () => reject(new Error('Health check timed out')),
+          timeoutMs,
+        );
       }),
     ]);
   } finally {
@@ -45,19 +51,20 @@ export class HealthController {
   ) {}
 
   @Get('live')
-  live(): { status: 'ok' } {
-    return { status: 'ok' };
+  live(@Res() response: Response): void {
+    response.status(200).json({ status: 'ok' });
   }
 
   @Get('ready')
-  async ready(): Promise<{
-    status: 'ok' | 'error';
-    info: Record<string, DependencyStatus>;
-    error: Record<string, DependencyStatus>;
-    details: Record<string, DependencyStatus>;
-  }> {
+  async ready(@Res() response: Response): Promise<void> {
     if (this.shutdownState.isShuttingDown()) {
-      throw new ServiceUnavailableException('Application is shutting down');
+      response.status(503).json({
+        status: 'error',
+        info: {},
+        error: { shutdown: { status: 'down' } },
+        details: { shutdown: { status: 'down' } },
+      });
+      return;
     }
 
     const checks = await Promise.allSettled([
@@ -84,12 +91,6 @@ export class HealthController {
       details,
     };
 
-    if (!healthy) {
-      throw new ServiceUnavailableException({
-        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-        ...result,
-      });
-    }
-    return result;
+    response.status(healthy ? 200 : 503).json(result);
   }
 }
