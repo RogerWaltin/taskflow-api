@@ -13,6 +13,7 @@ import { RedisThrottlerStorage } from './rate-limit/redis-throttler-storage.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
+import { HealthModule } from './health/health.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -80,6 +81,7 @@ import {
     UsersModule,
     ProjectsModule,
     TasksModule,
+    HealthModule,
     // Dev/test-only diagnostic routes (C5.10): the module is not even
     // imported in production, so the routes cannot exist there.
     ...(diagnosticsEnabled() ? [DiagnosticsModule] : []),
