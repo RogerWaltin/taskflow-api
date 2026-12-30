@@ -16,7 +16,10 @@ import {
   CACHE_REDIS_CLIENT,
   QUEUE_REDIS_CLIENT,
 } from '../redis/redis.constants.js';
-import type { CacheRedisClient, QueueRedisClient } from '../redis/redis.types.js';
+import type {
+  CacheRedisClient,
+  QueueRedisClient,
+} from '../redis/redis.types.js';
 import { ShutdownStateService } from './shutdown-state.service.js';
 
 interface DependencyStatus {
