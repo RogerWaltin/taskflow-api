@@ -194,47 +194,43 @@ docker compose exec -T postgres psql -U taskflow -d taskflow_test -c "DROP SCHEM
 
 ## Interactive API documentation
 
-Start the API after installing dependencies, starting PostgreSQL and Redis (Redis is optional at boot — clients connect lazily), and applying migrations:
+Swagger UI is available at [http://localhost:3000/docs](http://localhost:3000/docs)
+in development and test environments. In production it is disabled by default;
+set `SWAGGER_ENABLED=true` to expose it deliberately. The OpenAPI JSON endpoint
+is `/docs-json`.
+
+Generate the committed API contract with:
 
 ```bash
-npm run start:dev
+npm run openapi:generate
 ```
 
-Open [http://localhost:3000/docs](http://localhost:3000/docs). Swagger UI includes every project and task endpoint.
+Generation boots the actual Nest application graph and therefore requires valid
+database and Redis configuration. Review generated changes before committing.
 
-Before trying a request:
+## Health endpoints
 
-1. Click **Authorize** at the top of Swagger UI.
-2. Enter your organization UUID in the `X-Org-Id` field and authorize. This header is currently the API's tenant context; it is not user authentication.
-3. Expand an endpoint, click **Try it out**, fill in its path/query parameters or JSON body, and click **Execute**.
-4. For paginated project/task lists, adjust `page` and `limit`. For CSV filters such as `status`, separate values with commas. For sorting, prefix a field with `-` for descending order (for example, `-createdAt`).
-5. For the task feed, copy `meta.nextCursor` from a response into the next request's `cursor` query parameter. Stop when `meta.hasMore` is false.
-6. Use the returned IDs when testing follow-up operations such as get, update, and delete.
+- `GET /health/live` checks only that the process can serve HTTP.
+- `GET /health/ready` checks PostgreSQL and both Redis connections.
 
-The Swagger authorization value is retained by the browser between page refreshes. Use **Logout** in the Authorize dialog when finished, especially on a shared computer.
+Both endpoints are version-neutral, public, and excluded from the API prefix
+and authentication rate limiting. Readiness returns 503 when a dependency is
+unavailable or shutdown has begun.
 
-To get sample organization, project, and task records, apply migrations and run the deterministic seed:
+## Production-like Docker stack
+
+Set `POSTGRES_PASSWORD`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` to
+strong values; the JWT secrets must be distinct and at least 32 characters.
 
 ```bash
-npm run db:migrate
-npm run db:seed
+docker compose -f docker-compose.prod-like.yml build
+docker compose -f docker-compose.prod-like.yml up -d postgres redis-cache redis-queue
+docker compose -f docker-compose.prod-like.yml --profile tools run --rm migrate
+docker compose -f docker-compose.prod-like.yml up -d app
 ```
 
-The seed creates 5 organizations, 20 projects, and 100,000 tasks. Find an organization UUID for the header with:
-
-```sql
-SELECT id, name FROM organizations ORDER BY name;
-```
-
-Then find its projects with:
-
-```sql
-SELECT id, key, name FROM projects WHERE organization_id = '<organization-uuid>';
-```
-
-Use the resulting IDs in Swagger. The seed is designed to upsert stable records; it is a large dataset and is not required just to start the API.
-
-The OpenAPI JSON document is available at [http://localhost:3000/docs-json](http://localhost:3000/docs-json).
+Migrations are a separate one-off operation and are never run automatically
+when the API container starts. The runtime image uses the non-root Node user.
 
 ## Compile and run the project
 
