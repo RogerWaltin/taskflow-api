@@ -112,7 +112,7 @@ export function configureApp(app: INestApplication): void {
   );
 
   // Global API prefix
-  app.setGlobalPrefix('api', { exclude: [{ path: 'health', method: RequestMethod.ALL }] });
+  app.setGlobalPrefix('api', { exclude: [\n      { path: 'health', method: RequestMethod.ALL },\n      { path: 'health/(.*)', method: RequestMethod.ALL },\n    ] });
 
   // URI versioning
   app.enableVersioning({
