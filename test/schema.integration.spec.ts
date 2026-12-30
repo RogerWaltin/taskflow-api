@@ -16,6 +16,7 @@ import { TaskFeedIndexes1765238401000 } from '../src/database/migrations/1765238
 import { PhaseFourAuthFoundation1797244200000 } from '../src/database/migrations/1797244200000-PhaseFourAuthFoundation.js';
 import { RefreshTokenSessions1797330600000 } from '../src/database/migrations/1797330600000-RefreshTokenSessions.js';
 import { TaskCreatorAttribution1797417000000 } from '../src/database/migrations/1797417000000-TaskCreatorAttribution.js';
+import { NotificationLogs1797500000000 } from '../src/database/migrations/1797500000000-NotificationLogs.js';
 import { seedDatabase } from '../src/database/seed.js';
 import { assertSafeTestDatabaseUrl } from './support/safe-test-database.js';
 
@@ -248,6 +249,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
         PhaseFourAuthFoundation1797244200000,
         RefreshTokenSessions1797330600000,
         TaskCreatorAttribution1797417000000,
+        NotificationLogs1797500000000,
       ],
       synchronize: false,
       installExtensions: false,
@@ -266,7 +268,7 @@ describe.skipIf(!safeTestDatabase)('relational schema (integration)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE TABLE refresh_tokens, tasks, projects, users, organizations CASCADE',
+      'TRUNCATE TABLE notification_logs, refresh_tokens, tasks, projects, users, organizations CASCADE',
     );
   });
 

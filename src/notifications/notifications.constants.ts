@@ -11,6 +11,9 @@ export const NOTIFICATIONS_QUEUE_NAME = 'notifications';
 /** Injection token for the BullMQ `Queue` instance. */
 export const NOTIFICATIONS_QUEUE = 'NOTIFICATIONS_QUEUE';
 
+/** Injection token for the BullMQ `Worker` instance. */
+export const NOTIFICATIONS_WORKER = 'NOTIFICATIONS_WORKER';
+
 /** Job names within the notifications queue. */
 export const NotificationJobNames = {
   TASK_ASSIGNED: 'task-assigned',

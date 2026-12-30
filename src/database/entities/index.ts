@@ -1,3 +1,4 @@
+import { NotificationLogEntity } from './notification-log.entity.js';
 import { OrganizationEntity } from './organization.entity.js';
 import { ProjectEntity } from './project.entity.js';
 import { RefreshTokenEntity } from './refresh-token.entity.js';
@@ -10,9 +11,11 @@ export const databaseEntities = [
   ProjectEntity,
   TaskEntity,
   RefreshTokenEntity,
+  NotificationLogEntity,
 ];
 
 export {
+  NotificationLogEntity,
   OrganizationEntity,
   ProjectEntity,
   RefreshTokenEntity,

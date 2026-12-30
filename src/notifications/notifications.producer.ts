@@ -63,6 +63,11 @@ export class NotificationsProducer {
             type: 'exponential',
             delay: this.configService.getOrThrow<number>('QUEUE_BACKOFF_MS'),
           },
+          // Bounded retention on the noeviction queue Redis: recent
+          // completions/ failures stay inspectable, history does not
+          // grow without limit.
+          removeOnComplete: { count: 1000 },
+          removeOnFail: { count: 5000 },
         },
       );
       this.logger.info(

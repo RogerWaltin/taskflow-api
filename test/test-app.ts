@@ -13,7 +13,12 @@ import { InMemoryTasksRepository } from '../src/tasks/Repositories/tasks.reposit
 import { UsersRepository } from '../src/users/repositories/users.repository.js';
 import { InMemoryUsersRepository } from '../src/users/repositories/users.repository.memory.js';
 import { CACHE_REDIS_CLIENT } from '../src/redis/redis.constants.js';
-import { NOTIFICATIONS_QUEUE } from '../src/notifications/notifications.constants.js';
+import {
+  NOTIFICATIONS_QUEUE,
+  NOTIFICATIONS_WORKER,
+} from '../src/notifications/notifications.constants.js';
+import { NotificationLogsRepository } from '../src/notifications/repositories/notification-logs.repository.js';
+import { InMemoryNotificationLogsRepository } from '../src/notifications/repositories/notification-logs.repository.memory.js';
 import { InMemoryUnitOfWork } from './support/in-memory-unit-of-work.js';
 import { FakeCacheRedisClient } from './support/fake-cache-redis.js';
 import { FakeNotificationsQueue } from './support/fake-notifications-queue.js';
@@ -98,6 +103,13 @@ export function createTestModuleBuilder() {
   // start connecting to Redis during module init, which fast suites
   // must never depend on. Producer calls are recorded on the fake.
   const notificationsQueue = new FakeNotificationsQueue();
+  // The real worker (and its blocking Redis connection) is never
+  // constructed in fast suites; the lifecycle only needs on/close.
+  const notificationsWorker = {
+    on: () => notificationsWorker,
+    close: async () => undefined,
+  };
+  const notificationLogs = new InMemoryNotificationLogsRepository();
 
   return Test.createTestingModule({
     imports: [AppModule],
@@ -106,6 +118,10 @@ export function createTestModuleBuilder() {
     .useValue(cacheRedis)
     .overrideProvider(NOTIFICATIONS_QUEUE)
     .useValue(notificationsQueue)
+    .overrideProvider(NOTIFICATIONS_WORKER)
+    .useValue(notificationsWorker)
+    .overrideProvider(NotificationLogsRepository)
+    .useValue(notificationLogs)
     .overrideProvider(DataSource)
     .useValue(testDataSource)
     .overrideProvider(ProjectsRepository)
