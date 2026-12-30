@@ -21,7 +21,6 @@ jobs:
           --health-retries 10
       redis-queue:
         image: redis:7.4-alpine
-        command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
         ports:
           - 6380:6379
         options: >-
