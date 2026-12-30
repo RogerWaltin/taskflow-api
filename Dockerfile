@@ -12,10 +12,11 @@ WORKDIR /app
 COPY . .
 RUN npm run build
 
-FROM node:${NODE_VERSION}-bookworm-slim AS prod-deps
+FROM deps AS prod-deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm rebuild argon2
+# Keep the already-built native Argon2 binary from the dependency stage,
+# then remove development-only packages without rebuilding native modules.
+RUN npm prune --omit=dev
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production
