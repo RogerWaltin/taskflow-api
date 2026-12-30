@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Inject,
-  Res,
-  VERSION_NEUTRAL,
-} from '@nestjs/common';
+import { Controller, Get, Inject, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -70,7 +64,8 @@ export class HealthController {
   @ApiResponse({ status: 200, description: 'Required dependencies are ready.' })
   @ApiResponse({
     status: 503,
-    description: 'A required dependency is unavailable or shutdown has started.',
+    description:
+      'A required dependency is unavailable or shutdown has started.',
   })
   async ready(@Res() response: Response): Promise<void> {
     if (this.shutdownState.isShuttingDown()) {
