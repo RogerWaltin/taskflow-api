@@ -10,6 +10,25 @@ jobs:
   quality-checks:
     runs-on: ubuntu-latest
     services:
+      redis-cache:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis-queue:
+        image: redis:7.4-alpine
+        command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       postgres:
         image: postgres:17-alpine
         env:
@@ -56,6 +75,22 @@ jobs:
         env:
           DATABASE_TEST_URL: postgresql://taskflow:taskflow@localhost:5433/taskflow_test
         run: npm test -- --no-file-parallelism
+
+      - name: Generate OpenAPI document
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://taskflow:taskflow@localhost:5433/taskflow_test
+          REDIS_URL: redis://localhost:6379
+          QUEUE_REDIS_URL: redis://localhost:6380
+          JWT_ACCESS_SECRET: test-only-access-secret-that-is-at-least-32-characters
+          JWT_REFRESH_SECRET: test-only-refresh-secret-that-is-at-least-32-characters
+        run: npm run openapi:generate
+
+      - name: Lint OpenAPI document
+        run: npx --yes @redocly/cli lint openapi.json
+
+      - name: Docker build
+        run: docker build -t taskflow-api:ci .
 
       - name: PostgreSQL E2E tests
         env:
